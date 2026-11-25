@@ -229,21 +229,42 @@
 }
 
 .auth-check {
-  display: flex;
-  align-items: center;
-  gap: .6rem;
+  display: grid;
+  gap: .25rem;
   margin: .15rem 0;
   color: #586679;
   font-size: .82rem;
   line-height: 1.5;
 }
 
-.auth-check a,
+.auth-check .ui-checkbox {
+  width: 100%;
+  align-items: flex-start;
+}
+
+.auth-check-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-1) var(--ds-space-4);
+  padding-left: calc(var(--ds-space-2) + var(--ds-size-checkbox) + var(--ds-space-3));
+}
+
+.auth-check-links a,
 .auth-legal-links a {
+  display: inline-flex;
+  min-height: var(--ds-size-target);
+  align-items: center;
   color: var(--auth-accent-strong);
+  font-size: var(--ds-font-size-sm);
   font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+.auth-check-links a:focus-visible {
+  border-radius: var(--ds-radius-sm);
+  outline: var(--ds-focus-ring-width) solid var(--ds-color-brand-primary);
+  outline-offset: var(--ds-focus-ring-offset);
 }
 
 .auth-legal-links {
@@ -252,15 +273,6 @@
   gap: 1rem;
   margin-top: .9rem;
   font-size: .72rem;
-}
-
-.auth-check input {
-  width: 16px;
-  height: 16px;
-  min-height: 16px;
-  flex: 0 0 16px;
-  margin: 0;
-  accent-color: var(--auth-accent);
 }
 
 .auth-shell .auth-submit {
@@ -370,7 +382,7 @@
 }
 
 .auth-card button:not(.ui-button):focus-visible,
-.auth-card input:not(.ui-input):focus-visible {
+.auth-card input:not(.ui-input):not(.ui-checkbox-input):focus-visible {
   outline: 3px solid color-mix(in srgb, var(--auth-accent) 35%, transparent);
   outline-offset: 2px;
 }
@@ -412,7 +424,7 @@
   color: #d4d9e3;
 }
 
-.theme-dark .auth-check a,
+.theme-dark .auth-check-links a,
 .theme-dark .auth-legal-links a {
   color: #c9b8ff;
 }
@@ -604,7 +616,12 @@
 
   .auth-check {
     margin: 0;
-    font-size: .72rem;
+    font-size: var(--ds-font-size-sm);
+  }
+
+  .auth-check-links {
+    gap: 0 var(--ds-space-2);
+    padding-left: calc(var(--ds-space-2) + var(--ds-size-checkbox) + var(--ds-space-3));
   }
 
   .auth-divider {

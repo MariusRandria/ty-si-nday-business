@@ -3,6 +3,7 @@ import { ShieldCheck } from 'lucide-react'
 import api, { type SessionUser } from '../api/client'
 import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
+import { Checkbox } from '../components/ui/Checkbox'
 import { Input } from '../components/ui/Input'
 import { GoogleSignInButton } from '../components/ui/GoogleSignInButton'
 import authImage from '../assets/SUCCES.png'
@@ -167,7 +168,18 @@ export default function AuthPage({ onLogin, portal }: Props) {
                 <button type="button" className="auth-back-link" onClick={() => { setRegistrationStep(1); setError('') }}>Modifier mes coordonnées</button>
                 <Input name="email" type="email" label="Email professionnel" autoComplete="email" value={form.email} onChange={(event) => update('email', event.target.value)} required />
                 <Input name="password" type="password" label="Mot de passe" autoComplete="new-password" minLength={8} value={form.password} onChange={(event) => update('password', event.target.value)} required />
-                <label className="auth-check"><input type="checkbox" checked={form.consent} onChange={(event) => update('consent', event.target.checked)} required /><span>J’accepte les <a href="/conditions-generales-utilisation" target="_blank" rel="noreferrer">conditions générales d’utilisation</a> et reconnais avoir lu la <a href="/politique-de-confidentialite" target="_blank" rel="noreferrer">politique de confidentialité</a>.</span></label>
+                <div className="auth-check">
+                  <Checkbox
+                    checked={form.consent}
+                    onChange={(event) => update('consent', event.target.checked)}
+                    required
+                    label="J’accepte les conditions générales d’utilisation et reconnais avoir lu la politique de confidentialité."
+                  />
+                  <div className="auth-check-links">
+                    <a href="/conditions-generales-utilisation" target="_blank" rel="noreferrer">Conditions générales d’utilisation</a>
+                    <a href="/politique-de-confidentialite" target="_blank" rel="noreferrer">Politique de confidentialité</a>
+                  </div>
+                </div>
                 {error && <Alert tone="error">{error}</Alert>}
                 <Button type="submit" loading={loading} className="auth-submit">Recevoir un code de vérification</Button>
               </>}
