@@ -9,7 +9,7 @@ export function Input({ id, label, error, hint, className = '', ...props }: Prop
   const [passwordVisible, setPasswordVisible] = useState(false)
   const isPassword = props.type === 'password'
   return (
-    <div className="ui-field">
+    <div className="ui-field ui-input-field">
       <label htmlFor={inputId}>{label}</label>
       {isPassword ? (
         <span className="ui-password-control">
