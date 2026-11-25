@@ -1253,38 +1253,28 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
   }
 }
 
-.app-shell.theme-dark .ui-alert-success,
-.app-shell.theme-dark .ui-badge-success {
+.app-shell.theme-dark .ui-alert-success {
   border-color: #347b66;
   background: #19372f;
   color: #8be0c1;
 }
 
-.app-shell.theme-dark .ui-alert-error,
-.app-shell.theme-dark .ui-badge-error {
+.app-shell.theme-dark .ui-alert-error {
   border-color: #85414f;
   background: #40212a;
   color: #ff9aab;
 }
 
-.app-shell.theme-dark .ui-alert-warning,
-.app-shell.theme-dark .ui-badge-warning {
+.app-shell.theme-dark .ui-alert-warning {
   border-color: #80622d;
   background: #3a3020;
   color: #f2d18a;
 }
 
-.app-shell.theme-dark .ui-alert-info,
-.app-shell.theme-dark .ui-badge-info {
+.app-shell.theme-dark .ui-alert-info {
   border-color: #554c8b;
   background: #292644;
   color: #bbb3ff;
-}
-
-.app-shell.theme-dark .ui-badge-neutral {
-  border: 1px solid var(--line);
-  background: var(--surface-muted);
-  color: var(--ink);
 }
 
 .app-shell.theme-dark .collaboration-status-neutral,

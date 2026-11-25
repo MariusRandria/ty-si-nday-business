@@ -127,7 +127,7 @@
 }
 .app-shell.theme-dark input:not(.ui-input)::placeholder,
 .app-shell.theme-dark textarea::placeholder { color: #8f96aa !important; opacity: 1; }
-.app-shell.theme-dark button,
+.app-shell.theme-dark button:not(.ui-page-button),
 .app-shell.theme-dark .icon-button,
 .app-shell.theme-dark .connection,
 .app-shell.theme-dark .breadcrumb,
