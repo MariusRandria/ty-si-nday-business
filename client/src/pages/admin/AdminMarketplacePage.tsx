@@ -319,7 +319,7 @@ export default function AdminMarketplacePage() {
       </div>
 
       {error && <div className="admin-marketplace-error" role="alert">{error}</div>}
-      {loading ? <LoadingState label="Chargement de la marketplace…" /> : section === 'articles' ? (
+      {loading ? <LoadingState label="Chargement de la marketplace…" variant="cards" /> : section === 'articles' ? (
         <div className="admin-marketplace-content">
           <form className="panel admin-marketplace-form" onSubmit={(event) => void saveProduct(event)}>
             <div className="panel-heading"><div><span className="section-kicker">{editingId ? 'MODIFICATION' : 'NOUVEL ARTICLE'}</span><h2>{editingId ? 'Modifier un article' : 'Ajouter à la boutique'}</h2></div>{editingId && <button type="button" className="outline-button compact" onClick={resetForm}><X size={15} /> Annuler</button>}</div>

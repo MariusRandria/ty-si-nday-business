@@ -66,7 +66,7 @@ export default function SubscriptionPage({ onOpenProspects }: { onOpenProspects:
     }
   }
 
-  if (loading) return <LoadingState label={t('Chargement de votre badge abonné…')} />
+  if (loading) return <LoadingState label={t('Chargement de votre badge abonné…')} variant="page" />
 
   const config = overview?.config
   const current = overview?.current

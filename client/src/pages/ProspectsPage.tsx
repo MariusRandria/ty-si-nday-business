@@ -128,7 +128,7 @@ export default function ProspectsPage({ onSubscribe }: { onSubscribe: () => void
     }
   }, [badgeActive, badgeExpiresAt])
 
-  if (loading) return <LoadingState label={t('Vérification de votre badge abonné…')} />
+  if (loading) return <LoadingState label={t('Vérification de votre badge abonné…')} variant="page" />
   if (badgeActive === false) return <div className="prospect-page">
     <header className="page-heading prospect-heading"><div><p className="eyebrow">{t('AVANTAGES TY SY NDAY')}</p><h1>{t('Contacts prospects')}</h1><p className="intro">{t('L’accès aux contacts partagés par l’administration est réservé aux agents disposant d’un badge abonné actif.')}</p></div></header>
     <section className="panel badge-prospect-locked">
@@ -217,7 +217,7 @@ export default function ProspectsPage({ onSubscribe }: { onSubscribe: () => void
     </section>
 
     {error && <div className="prospect-error" role="alert">{error}</div>}
-    {loading ? <LoadingState label={t('Chargement des contacts prospects…')} /> : prospects.length === 0
+    {loading ? <LoadingState label={t('Chargement des contacts prospects…')} variant="list" /> : prospects.length === 0
       ? <section className="panel prospect-empty prospect-agent-empty"><span><Building2 size={26} /></span><strong>{t('Aucun contact prospect pour le moment')}</strong><p>{t('Les nouveaux contacts ajoutés par l’administration apparaîtront ici. Vous recevrez une notification à chaque ajout.')}</p></section>
       : <section className="prospect-workspace">
         <aside className="panel prospect-directory">
