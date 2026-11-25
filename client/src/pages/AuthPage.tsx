@@ -16,6 +16,7 @@ export default function AuthPage({ onLogin, portal }: Props) {
   const [audience, setAudience] = useState<'agent' | 'admin'>(portal)
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [form, setForm] = useState({ email: '', password: '', firstName: '', lastName: '', phone: '', city: '', consent: false })
+  const [consentTouched, setConsentTouched] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
@@ -172,9 +173,16 @@ export default function AuthPage({ onLogin, portal }: Props) {
                   <Checkbox
                     checked={form.consent}
                     onChange={(event) => update('consent', event.target.checked)}
+                    onInvalid={(event) => {
+                      event.preventDefault()
+                      setConsentTouched(true)
+                      event.currentTarget.focus()
+                    }}
+                    aria-invalid={consentTouched && !form.consent ? true : undefined}
                     required
                     label="J’accepte les conditions générales d’utilisation et reconnais avoir lu la politique de confidentialité."
                   />
+                  {consentTouched && !form.consent && <Alert tone="error" className="auth-consent-error">Vous devez accepter les conditions d’utilisation.</Alert>}
                   <div className="auth-check-links">
                     <a href="/conditions-generales-utilisation" target="_blank" rel="noreferrer">Conditions générales d’utilisation</a>
                     <a href="/politique-de-confidentialite" target="_blank" rel="noreferrer">Politique de confidentialité</a>
@@ -203,7 +211,10 @@ export default function AuthPage({ onLogin, portal }: Props) {
             <div className="auth-divider"><span>ou continuer avec</span></div>
             {googleClientId
               ? mode === 'register' && (!form.firstName.trim() || !form.lastName.trim() || form.phone.trim().length < 7 || form.city.trim().length < 2 || !form.consent)
-                ? <Button type="button" variant="secondary" disabled className="google-signin-placeholder">Acceptez les conditions pour continuer avec Google</Button>
+                ? <>
+                  <Button type="button" variant="secondary" disabled aria-describedby="google-signin-disabled-help" className="google-signin-placeholder">Acceptez les conditions pour continuer avec Google</Button>
+                  <p id="google-signin-disabled-help" className="google-signin-help">Renseignez vos coordonnées et acceptez les conditions pour activer Google.</p>
+                </>
                 : <GoogleSignInButton clientId={googleClientId} mode={mode} onCredential={(credential) => void submitGoogleCredential(credential)} onError={setError} />
               : <Button type="button" variant="secondary" disabled className="google-signin-placeholder">Connexion Google indisponible</Button>}
           </>}

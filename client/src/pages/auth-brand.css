@@ -267,6 +267,11 @@
   outline-offset: var(--ds-focus-ring-offset);
 }
 
+.auth-consent-error {
+  margin: 0;
+  font-size: var(--ds-font-size-sm);
+}
+
 .auth-legal-links {
   display: flex;
   justify-content: center;
@@ -372,6 +377,14 @@
   color: #778294;
   font-size: .78rem;
   line-height: 1.35;
+}
+
+.google-signin-help {
+  margin: var(--ds-space-2) 0 0;
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-font-size-sm);
+  line-height: var(--ds-line-height-body);
+  text-align: center;
 }
 
 .auth-shell .form-error {
