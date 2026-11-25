@@ -9,6 +9,8 @@
   --ds-color-brand-pink: #c05ce8;
   --ds-color-brand-blue: #5368e8;
   --ds-gradient-brand: linear-gradient(135deg, #9656e8 0%, #7057e8 52%, #5368e8 100%);
+  --ds-gradient-action: linear-gradient(160deg, #9f55b9 0%, #7c58c0 45%, #3d59cc 100%);
+  --ds-color-action-foreground: #ffffff;
 
   --ds-color-neutral-50: #faf9fc;
   --ds-color-neutral-100: #f2f0f7;
@@ -172,7 +174,9 @@
   --shadow-button: var(--ds-shadow-action);
 }
 
-.app-shell.theme-dark {
+.app-shell.theme-dark,
+.theme-dark .auth-shell,
+.auth-shell.theme-dark {
   color-scheme: dark;
 
   --ds-color-brand-primary: #b8a7ff;

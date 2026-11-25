@@ -31,7 +31,7 @@
 .welcome-row h1 span { color: var(--color-primary-violet) !important; }
 .eyebrow, .section-kicker, .intro, .metric-label, .metric-note { color: var(--color-text-muted) !important; }
 .metric, .panel { border-color: var(--color-border) !important; border-radius: var(--radius-16) !important; box-shadow: var(--shadow-soft) !important; }
-.primary-button, .page-action, .auth-submit { border-radius: var(--radius-full) !important; background: var(--gradient-brand) !important; color: var(--color-bg) !important; box-shadow: var(--shadow-button) !important; }
+.primary-button, .page-action { border-radius: var(--radius-full) !important; background: var(--gradient-brand) !important; color: var(--color-bg) !important; box-shadow: var(--shadow-button) !important; }
 .outline-button, .secondary-button { border-radius: var(--radius-full) !important; border-color: var(--color-primary-violet) !important; color: var(--color-primary-violet) !important; }
 .target-panel { background: var(--color-text-dark) !important; border-color: var(--color-text-dark) !important; }
 .mobile-menu-button { display: none; }

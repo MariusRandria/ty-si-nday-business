@@ -108,24 +108,24 @@
 	box-shadow: 0 12px 30px rgba(0,0,0,.32) !important;
 	color: var(--ink) !important;
 }
-.app-shell.theme-dark input,
-.app-shell.theme-dark select,
+.app-shell.theme-dark input:not(.ui-input):not(.ui-checkbox-input),
+.app-shell.theme-dark select:not(.ui-select),
 .app-shell.theme-dark textarea,
-.app-shell.theme-dark .modal input,
-.app-shell.theme-dark .modal select,
+.app-shell.theme-dark .modal input:not(.ui-input):not(.ui-checkbox-input),
+.app-shell.theme-dark .modal select:not(.ui-select),
 .app-shell.theme-dark .modal textarea,
-.app-shell.theme-dark .profile-form input,
-.app-shell.theme-dark .search-input,
-.app-shell.theme-dark .catalog-search,
-.app-shell.theme-dark .community-comment-form input,
-.app-shell.theme-dark .community-composer label input,
-.app-shell.theme-dark .community-composer label select,
+.app-shell.theme-dark .profile-form input:not(.ui-input):not(.ui-checkbox-input),
+.app-shell.theme-dark .search-input:not(.ui-input):not(.ui-checkbox-input),
+.app-shell.theme-dark .catalog-search:not(.ui-input):not(.ui-checkbox-input),
+.app-shell.theme-dark .community-comment-form input:not(.ui-input):not(.ui-checkbox-input),
+.app-shell.theme-dark .community-composer label input:not(.ui-input):not(.ui-checkbox-input),
+.app-shell.theme-dark .community-composer label select:not(.ui-select),
 .app-shell.theme-dark .community-composer .community-textarea {
 	background-color: #1b1e2a !important;
 	border-color: #404454 !important;
 	color: var(--ink) !important;
 }
-.app-shell.theme-dark input::placeholder,
+.app-shell.theme-dark input:not(.ui-input)::placeholder,
 .app-shell.theme-dark textarea::placeholder { color: #8f96aa !important; opacity: 1; }
 .app-shell.theme-dark button,
 .app-shell.theme-dark .icon-button,
@@ -162,11 +162,11 @@
 .content-wrap { padding-top: 119px; }
 .theme-toggle { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 5px; padding: 7px 9px; font-size: 10px; }
 .theme-toggle:first-letter { color: #e8c75e; font-size: 16px; }
-.theme-dark .metric, .theme-dark .panel, .theme-dark .product-card, .theme-dark .modal, .theme-dark .outline-button, .theme-dark .filter, .theme-dark .metric input { background: var(--surface); border-color: var(--line); color: var(--ink); }
+.theme-dark .metric, .theme-dark .panel, .theme-dark .product-card, .theme-dark .modal, .theme-dark .outline-button, .theme-dark .filter, .theme-dark .metric input:not(.ui-input):not(.ui-checkbox-input) { background: var(--surface); border-color: var(--line); color: var(--ink); }
 .theme-dark .panel h2, .theme-dark .product-body h2, .theme-dark .company, .theme-dark .metric-value, .theme-dark .breadcrumb strong { color: var(--ink); }
 .theme-dark .metric-label, .theme-dark .metric-note, .theme-dark .intro, .theme-dark table, .theme-dark td, .theme-dark .product-body p, .theme-dark .feed-item p, .theme-dark .profile-card p { color: var(--muted); }
 .theme-dark th, .theme-dark td, .theme-dark .feed-item, .theme-dark .transaction-list > div, .theme-dark .admin-log p { border-color: var(--line); }
-.theme-dark .modal input, .theme-dark .modal select, .theme-dark .modal textarea, .theme-dark .profile-form input, .theme-dark .search-input, .theme-dark .catalog-search { background: #102334; border-color: var(--line); color: var(--ink); }
+.theme-dark .modal input:not(.ui-input):not(.ui-checkbox-input), .theme-dark .modal select:not(.ui-select), .theme-dark .modal textarea, .theme-dark .profile-form input:not(.ui-input):not(.ui-checkbox-input), .theme-dark .search-input:not(.ui-input):not(.ui-checkbox-input), .theme-dark .catalog-search:not(.ui-input):not(.ui-checkbox-input) { background: #102334; border-color: var(--line); color: var(--ink); }
 .theme-dark .modal-intro, .theme-dark .product-detail p:not(.modal-intro), .theme-dark .transaction-list strong small { color: var(--muted); }
 .theme-dark .community-feature { background: #203c4c; }
 .theme-dark .topbar .icon-button, .theme-dark .topbar .breadcrumb, .theme-dark .connection { color: var(--muted); }
@@ -579,12 +579,10 @@
 .auth-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .auth-check { display: flex; align-items: center; gap: 8px; color: #40596b; font-size: 12px; line-height: 1.5; margin: 3px 0 18px; }
 .auth-check input { accent-color: #d8ae35; }
-.auth-submit { width: 100%; margin-top: 8px; background: linear-gradient(135deg, #f2d77c 0%, #d7a93f 100%); color: #1b2e43; box-shadow: 0 14px 28px rgba(215,169,63,.25); }
 .auth-hint { color: #4a6172; font-size: 11px; line-height: 1.55; margin: 17px 0 0; }
 .form-success { color: #176b49; font-size: 12px; line-height: 1.5; }
 .auth-shell .form-error { color: #9a3027; font-size: 12px; line-height: 1.5; margin: 5px 0 8px; }
-.auth-card button:focus-visible, .auth-card input:focus-visible { outline: 3px solid rgba(187,140,40,.7); outline-offset: 2px; }
-.auth-submit:disabled { cursor: wait; opacity: .78; }
+.auth-card button:not(.ui-button):focus-visible, .auth-card input:not(.ui-input):focus-visible { outline: 3px solid rgba(187,140,40,.7); outline-offset: 2px; }
 .theme-dark.auth-shell { background: #0e1d2a; }.theme-dark .auth-panel { background: #5c707b; }.theme-dark .auth-card { background: linear-gradient(145deg, rgba(20,43,61,.82), rgba(19,55,77,.68)); border-color: rgba(255,255,255,.24); }.theme-dark .auth-card h2, .theme-dark .auth-tab.active { color: #e7f0f5; }.theme-dark .auth-intro, .theme-dark .auth-card label:not(.auth-check), .theme-dark .auth-check { color: #c1d0d9; }.theme-dark .auth-tabs { background: rgba(9,27,42,.46); border-color: rgba(255,255,255,.16); }.theme-dark .auth-tab { color: #c1d0d9; }.theme-dark .auth-tab.active { background: rgba(255,255,255,.13); box-shadow: 0 2px 8px rgba(0,0,0,.2), inset 0 0 0 1px rgba(243,214,122,.42); }.theme-dark .auth-card label input:not([type='checkbox']) { background: rgba(9,27,42,.48); border-color: rgba(255,255,255,.22); color: #e7f0f5; }
 @media (max-width: 760px) { .auth-shell { display: block; }.auth-visual { min-height: 250px; padding: 26px 22px; gap: 36px; }.auth-visual-copy { padding: 0 0 8px; }.auth-visual-copy h1 { font-size: 29px; margin: 8px 0; }.auth-visual-copy p:last-child { display: none; }.orbit-one { width: 250px; height: 250px; right: -120px; top: 10px; }.orbit-two { display: none; }.auth-panel { padding: 24px 16px 45px; min-height: calc(100vh - 250px); }.auth-card { padding: 23px 18px; }.auth-row { grid-template-columns: 1fr; gap: 0; } }
 

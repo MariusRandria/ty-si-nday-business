@@ -75,15 +75,9 @@
   border-radius: var(--ds-radius-pill);
   animation-duration: var(--ds-motion-spinner);
 }
-.agent-portal-shell .ui-button.ui-button {
-  min-height: var(--ds-size-target);
-  border-radius: var(--ds-radius-control);
-  font-weight: var(--ds-font-weight-semibold);
-}
-
 .ui-field { display: grid; gap: var(--space-2); }
 .ui-field label { font-size: 0.875rem; font-weight: 600; color: var(--color-text-dark); }
-.ui-control {
+.ui-control:not(.ui-input):not(.ui-select) {
   width: 100%;
   min-height: 44px;
   border: 1px solid var(--color-border);
@@ -93,10 +87,10 @@
   padding: 0.75rem 1rem;
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
-.ui-control:focus { border-color: var(--color-primary-violet); box-shadow: 0 0 0 4px rgba(155, 111, 240, 0.16); outline: none; }
-.ui-control[aria-invalid='true'] { border-color: var(--color-error); }
+.ui-control:not(.ui-input):not(.ui-select):focus { border-color: var(--color-primary-violet); box-shadow: 0 0 0 4px rgba(155, 111, 240, 0.16); outline: none; }
+.ui-control:not(.ui-input):not(.ui-select)[aria-invalid='true'] { border-color: var(--color-error); }
 .ui-password-control { position: relative; display: block; }
-.ui-password-control .ui-control { padding-right: 3.25rem; }
+.ui-password-control .ui-control:not(.ui-input) { padding-right: 3.25rem; }
 .ui-password-toggle { position: absolute; top: 50%; right: .5rem; display: grid; width: 40px; height: 40px; place-items: center; transform: translateY(-50%); border: 0; border-radius: var(--radius-full); background: transparent; color: var(--color-text-muted); cursor: pointer; }
 .ui-password-toggle:hover { background: var(--color-bg-soft); color: var(--color-text-dark); }
 .ui-password-toggle:focus-visible { outline: 2px solid var(--color-primary-violet); outline-offset: 1px; }

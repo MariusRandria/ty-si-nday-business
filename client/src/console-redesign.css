@@ -719,8 +719,8 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
   box-shadow: none !important;
 }
 
-.app-shell input:not([type="checkbox"]):not([type="radio"]),
-.app-shell select,
+.app-shell input:not([type="checkbox"]):not([type="radio"]):not(.ui-input),
+.app-shell select:not(.ui-select),
 .app-shell textarea {
   min-height: 44px;
   border: 1px solid var(--line);
@@ -730,14 +730,14 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
   box-shadow: none;
 }
 
-.app-shell input::placeholder,
+.app-shell input:not(.ui-input)::placeholder,
 .app-shell textarea::placeholder {
   color: var(--muted);
   opacity: .78;
 }
 
-.app-shell input:focus,
-.app-shell select:focus,
+.app-shell input:not(.ui-input):focus,
+.app-shell select:not(.ui-select):focus,
 .app-shell textarea:focus {
   border-color: var(--color-primary-violet);
   outline: 3px solid color-mix(in srgb, var(--color-primary-violet) 16%, transparent);
@@ -1042,8 +1042,8 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
   background: var(--header-bg) !important;
 }
 
-.app-shell.theme-dark input:not([type="checkbox"]):not([type="radio"]),
-.app-shell.theme-dark select,
+.app-shell.theme-dark input:not([type="checkbox"]):not([type="radio"]):not(.ui-input),
+.app-shell.theme-dark select:not(.ui-select),
 .app-shell.theme-dark textarea,
 .app-shell.theme-dark .desktop-search-trigger {
   border-color: var(--line) !important;
@@ -1678,7 +1678,6 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
 
 .app-shell .primary-button,
 .app-shell .page-action,
-.app-shell .auth-submit,
 .app-shell .chat-send-button,
 .app-shell .community-chat-shortcut,
 .app-shell .community-filter.active {
@@ -1689,8 +1688,6 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
 .app-shell .primary-button span,
 .app-shell .page-action svg,
 .app-shell .page-action span,
-.app-shell .auth-submit svg,
-.app-shell .auth-submit span,
 .app-shell .chat-send-button svg,
 .app-shell .community-chat-shortcut svg,
 .app-shell .community-chat-shortcut span,

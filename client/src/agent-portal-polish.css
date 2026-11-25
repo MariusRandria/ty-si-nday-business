@@ -45,14 +45,19 @@
 
 .agent-portal-shell .primary-button,
 .agent-portal-shell .outline-button,
-.agent-portal-shell .secondary-button,
-.agent-portal-shell .ui-button {
+.agent-portal-shell .secondary-button {
   min-height: 44px;
   border-radius: 12px;
   font-weight: 650;
 }
 
-.agent-portal-shell :focus-visible {
+.agent-portal-shell .ui-button {
+  min-height: var(--ds-size-target);
+  border-radius: var(--ds-radius-control);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.agent-portal-shell :focus-visible:not(.ui-button):not(.ui-control):not(.ui-checkbox-input) {
   outline: 3px solid color-mix(in srgb, var(--color-primary-violet) 38%, transparent);
   outline-offset: 3px;
 }
