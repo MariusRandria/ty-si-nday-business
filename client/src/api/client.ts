@@ -28,8 +28,38 @@ export type GoogleAuthInput = {
   consent?: boolean
 }
 
-export type Product = { id: number; title: string; description: string; targetAudience: string; salesPitch: string; status: string }
+export type Product = {
+  id: number
+  title: string
+  description: string
+  targetAudience: string
+  salesPitch: string
+  price: string | null
+  priceMode: 'FIXED' | 'QUOTE'
+  domain: string | null
+  sector: string | null
+  category: string | null
+  leadCommissionAmount: string | null
+  saleCommissionAmount: string | null
+  fullCycleCommissionAmount: string | null
+  status: string
+}
 export type AdminProduct = Product & { slug: string; publishedAt: string | null; createdAt: string }
+export type CreateProductInput = {
+  title: string
+  description: string
+  targetAudience: string
+  salesPitch: string
+  domain: string
+  sector: string
+  category: string
+  leadCommissionAmount: number
+  saleCommissionAmount: number
+  fullCycleCommissionAmount: number
+  priceMode: 'FIXED' | 'QUOTE'
+  price: number | null
+  status: 'BROUILLON' | 'PUBLIE'
+}
 export type MarketplaceProductStatus = 'BROUILLON' | 'PUBLIE' | 'ARCHIVE'
 export type MarketplaceOrderStatus = 'DEMANDEE' | 'CONFIRMEE' | 'EN_PREPARATION' | 'PRETE' | 'EXPEDIEE' | 'LIVREE' | 'ANNULEE'
 export type MarketplaceDeliveryMethod = 'LIVRAISON' | 'COLIS' | 'RECUPERATION'
@@ -602,21 +632,49 @@ export type ChatAgent = { id: number; lastActiveAt?: string | null; agentProfile
 export type ChatMessage = { id: number; conversationId: number; senderId: number; content: string; readAt: string | null; createdAt: string; deletedAt?: string | null; mediaUrl?: string | null; mediaMimeType?: string | null }
 export type ChatConversation = { id: number; agent: CommunityAuthor; lastMessage: ChatMessage | null; unreadCount: number; updatedAt: string; archivedAt: string | null }
 
+export const API_ERROR_MESSAGE = "Une erreur s'est produite, veuillez réessayer plus tard."
+
 export class ApiRequestError extends Error {
-  constructor(message: string, public readonly status: number, public readonly attemptsRemaining?: number) {
-    super(message)
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly attemptsRemaining?: number,
+    forceGeneric = false,
+  ) {
+    super(forceGeneric || status < 400 || status >= 500 ? API_ERROR_MESSAGE : message)
     this.name = 'ApiRequestError'
   }
 }
 
+export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  let response: Response
+  try {
+    response = await globalThis.fetch(input, init)
+  } catch (caught) {
+    if (caught instanceof ApiRequestError) throw caught
+    throw new ApiRequestError(API_ERROR_MESSAGE, 0)
+  }
+  if (response.status >= 500) throw new ApiRequestError(API_ERROR_MESSAGE, response.status)
+  return response
+}
+
 async function readJsonPayload<T>(response: Response): Promise<T> {
   if (!response.headers.get('content-type')?.includes('application/json')) {
-    throw new ApiRequestError(`Le serveur API a renvoyé une réponse non JSON (HTTP ${response.status}). Vérifiez le démarrage de l’API et les migrations de la base de données.`, response.status)
+    throw new ApiRequestError(API_ERROR_MESSAGE, response.status, undefined, true)
   }
   try {
     return await response.json() as T
   } catch {
-    throw new ApiRequestError('Le serveur API a renvoyé un JSON invalide. Consultez les logs du serveur.', response.status)
+    throw new ApiRequestError(API_ERROR_MESSAGE, response.status, undefined, true)
+  }
+}
+
+async function readJsonPayloadOrEmpty<T extends object>(response: Response): Promise<T> {
+  try {
+    return await readJsonPayload<T>(response)
+  } catch (caught) {
+    if (response.status === 204) return {} as T
+    throw caught
   }
 }
 
@@ -630,13 +688,13 @@ function adminCollaborationErrorMessage(status: number): string {
 
 const api = {
   async login(email: string, password: string): Promise<{ token: string; user: SessionUser }> {
-    const response = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
+    const response = await apiFetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
     const payload = await readJsonPayload<{ token?: string; user?: SessionUser; error?: string }>(response)
     if (!response.ok || !payload.token || !payload.user) throw new Error(payload.error ?? 'Connexion impossible')
     return { token: payload.token, user: payload.user }
   },
   async changePassword(currentPassword: string, newPassword: string): Promise<void> {
-    const response = await fetch('/api/auth/password/change', {
+    const response = await apiFetch('/api/auth/password/change', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify({ currentPassword, newPassword }),
@@ -648,7 +706,7 @@ const api = {
     | { kind: 'LOGIN'; token: string; user: SessionUser }
     | { kind: 'OTP_PENDING'; message: string; email: string }
   > {
-    const response = await fetch('/api/auth/google', {
+    const response = await apiFetch('/api/auth/google', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
@@ -671,7 +729,7 @@ const api = {
     throw new Error('Réponse de connexion Google invalide.')
   },
   async register(input: { firstName: string; lastName: string; email: string; phone: string; city: string; password: string; consent: true }): Promise<{ kind: 'OTP_PENDING'; message: string; email: string }> {
-    const response = await fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) })
+    const response = await apiFetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) })
     const payload = await readJsonPayload<{ kind?: 'OTP_PENDING'; message?: string; email?: string; error?: string; details?: { fieldErrors?: Record<string, string[]> } }>(response)
     if (!response.ok) {
       const fields = Object.values(payload.details?.fieldErrors ?? {}).flat().join(' ')
@@ -681,7 +739,7 @@ const api = {
     return { kind: payload.kind, message: payload.message, email: payload.email }
   },
   async verifyRegistrationOtp(email: string, code: string): Promise<string> {
-    const response = await fetch('/api/auth/register/verify', {
+    const response = await apiFetch('/api/auth/register/verify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, code }),
@@ -691,7 +749,7 @@ const api = {
     return payload.message
   },
   async resendRegistrationOtp(email: string): Promise<string> {
-    const response = await fetch('/api/auth/register/resend', {
+    const response = await apiFetch('/api/auth/register/resend', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email }),
@@ -700,15 +758,15 @@ const api = {
     if (!response.ok) throw new Error(payload.error ?? 'Renvoi du code impossible.')
     return payload.message ?? 'Si une inscription est en attente, un code a été envoyé.'
   },
-  async notifications(): Promise<Notification[]> { const response = await fetch('/api/workspace/notifications', { headers: authHeaders() }); const payload = await response.json() as { data?: Notification[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les notifications'); return payload.data },
+  async notifications(): Promise<Notification[]> { const response = await apiFetch('/api/workspace/notifications', { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: Notification[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les notifications'); return payload.data },
   async webPushPublicKey(): Promise<string> {
-    const response = await fetch('/api/workspace/push/public-key', { headers: authHeaders() })
+    const response = await apiFetch('/api/workspace/push/public-key', { headers: authHeaders() })
     const payload = await readJsonPayload<{ publicKey?: string; error?: string }>(response)
     if (!response.ok || !payload.publicKey) throw new Error(payload.error ?? 'Les notifications système ne sont pas disponibles.')
     return payload.publicKey
   },
   async savePushSubscription(subscription: PushSubscription): Promise<void> {
-    const response = await fetch('/api/workspace/push/subscriptions', {
+    const response = await apiFetch('/api/workspace/push/subscriptions', {
       method: 'POST',
       headers: { ...authHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(subscription.toJSON()),
@@ -717,7 +775,7 @@ const api = {
     if (!response.ok) throw new Error(payload.error ?? 'Impossible d’activer les notifications système.')
   },
   async removePushSubscription(endpoint: string): Promise<void> {
-    const response = await fetch('/api/workspace/push/subscriptions', {
+    const response = await apiFetch('/api/workspace/push/subscriptions', {
       method: 'DELETE',
       headers: { ...authHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ endpoint }),
@@ -725,22 +783,22 @@ const api = {
     const payload = await readJsonPayload<{ error?: string }>(response)
     if (!response.ok) throw new Error(payload.error ?? 'Impossible de désactiver les notifications système.')
   },
-  async markNotificationRead(id: number) { const response = await fetch(`/api/workspace/notifications/${id}/read`, { method: 'PATCH', headers: authHeaders() }); const payload = await response.json() as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de marquer la notification comme lue') },
-  async dismissNotification(id: number) { const response = await fetch(`/api/workspace/notifications/${id}`, { method: 'DELETE', headers: authHeaders() }); if (!response.ok) throw new Error('Impossible de fermer la notification') },
+  async markNotificationRead(id: number) { const response = await apiFetch(`/api/workspace/notifications/${id}/read`, { method: 'PATCH', headers: authHeaders() }); const payload = await readJsonPayload(response) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de marquer la notification comme lue') },
+  async dismissNotification(id: number) { const response = await apiFetch(`/api/workspace/notifications/${id}`, { method: 'DELETE', headers: authHeaders() }); if (!response.ok) throw new Error('Impossible de fermer la notification') },
   async settings(): Promise<Setting[]> {
     const controller = new AbortController()
     const timeout = window.setTimeout(() => controller.abort(), 8000)
     try {
-      const response = await fetch('/api/workspace/settings', {
+      const response = await apiFetch('/api/workspace/settings', {
         headers: authHeaders(),
         cache: 'no-store',
         signal: controller.signal,
       })
-      const payload = await response.json().catch(() => ({})) as { data?: Setting[]; error?: string }
+      const payload = await readJsonPayloadOrEmpty(response) as { data?: Setting[]; error?: string }
       if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les paramètres')
       return payload.data
     } catch (caught) {
-      if (controller.signal.aborted) throw new Error('Le serveur ne répond pas pour les paramètres. Vérifiez la connexion API et la base de données.')
+      if (controller.signal.aborted) throw new ApiRequestError(API_ERROR_MESSAGE, 0)
       throw caught
     } finally {
       window.clearTimeout(timeout)
@@ -762,51 +820,51 @@ const api = {
     }
   },
   async updateSetting(key: string, value: string): Promise<void> {
-    const response = await fetch(`/api/workspace/settings/${encodeURIComponent(key)}`, {
+    const response = await apiFetch(`/api/workspace/settings/${encodeURIComponent(key)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify({ value }),
     })
-    const payload = await response.json().catch(() => ({})) as { error?: string }
+    const payload = await readJsonPayloadOrEmpty(response) as { error?: string }
     if (!response.ok) throw new Error(payload.error ?? 'Impossible d’enregistrer le paramètre')
   },
   async health() {
-    const response = await fetch('/api/health')
+    const response = await apiFetch('/api/health')
     return response.ok
   },
   async reports(): Promise<Report[]> {
-    const response = await fetch('/api/reports', { headers: authHeaders() })
+    const response = await apiFetch('/api/reports', { headers: authHeaders() })
     const payload = await readJsonPayload<{ data?: Report[]; error?: string }>(response)
     if (!response.ok || !payload.data) throw new ApiRequestError(payload.error ?? 'Impossible de charger les rapports', response.status)
     return payload.data
   },
   async agentStats(): Promise<AgentStats> {
-    const response = await fetch('/api/stats/agent', { headers: authHeaders() })
-    const payload = await response.json() as { data?: AgentStats; error?: string }
+    const response = await apiFetch('/api/stats/agent', { headers: authHeaders() })
+    const payload = await readJsonPayload(response) as { data?: AgentStats; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger vos statistiques')
     return payload.data
   },
   async collaborationCommissions(status?: CollaborationCommission['status']): Promise<CollaborationCommission[]> {
     const query = status ? `?status=${encodeURIComponent(status)}` : ''
-    const response = await fetch(`/api/collaboration/commissions/me${query}`, { headers: authHeaders() })
+    const response = await apiFetch(`/api/collaboration/commissions/me${query}`, { headers: authHeaders() })
     const payload = await readJsonPayload<{ data?: CollaborationCommission[]; error?: string }>(response)
     if (!response.ok || !payload.data) throw new ApiRequestError(payload.error ?? 'Impossible de charger vos commissions.', response.status)
     return payload.data
   },
   async collaborationCommissionSummary(): Promise<CollaborationCommissionSummary> {
-    const response = await fetch('/api/collaboration/commissions/me/summary', { headers: authHeaders() })
+    const response = await apiFetch('/api/collaboration/commissions/me/summary', { headers: authHeaders() })
     const payload = await readJsonPayload<{ data?: CollaborationCommissionSummary; error?: string }>(response)
     if (!response.ok || !payload.data) throw new ApiRequestError(payload.error ?? 'Impossible de charger le récapitulatif de vos commissions.', response.status)
     return payload.data
   },
   async collaborationSuppliedDeals(): Promise<CollaborationSuppliedDeal[]> {
-    const response = await fetch('/api/collaboration/supplied', { headers: authHeaders() })
+    const response = await apiFetch('/api/collaboration/supplied', { headers: authHeaders() })
     const payload = await readJsonPayload<{ data?: CollaborationSuppliedDeal[]; error?: string }>(response)
     if (!response.ok || !payload.data) throw new ApiRequestError(payload.error ?? 'Impossible de charger vos prospects.', response.status)
     return payload.data
   },
   async collaborationCloserAccesses(): Promise<CollaborationCloserAccess[]> {
-    const response = await fetch('/api/collaboration/closer/accesses', {
+    const response = await apiFetch('/api/collaboration/closer/accesses', {
       headers: authHeaders(),
       cache: 'no-store',
     })
@@ -815,7 +873,7 @@ const api = {
     return payload.data
   },
   async collaborationDealContactDetails(dealId: number): Promise<CollaborationDealContactDetails> {
-    const response = await fetch(`/api/collaboration/${dealId}`, {
+    const response = await apiFetch(`/api/collaboration/${dealId}`, {
       headers: authHeaders(),
       cache: 'no-store',
     })
@@ -824,7 +882,7 @@ const api = {
     return payload.data
   },
   async collaborationProspects(): Promise<CollaborationProspect[]> {
-    const response = await fetch('/api/collaboration/prospects', {
+    const response = await apiFetch('/api/collaboration/prospects', {
       headers: authHeaders(),
       cache: 'no-store',
     })
@@ -833,7 +891,7 @@ const api = {
     return payload.data
   },
   async requestCollaborationAccess(dealId: number, message?: string): Promise<CollaborationProspect['myRequest']> {
-    const response = await fetch(`/api/collaboration/${dealId}/access-requests`, {
+    const response = await apiFetch(`/api/collaboration/${dealId}/access-requests`, {
       method: 'POST',
       headers: { ...authHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(message?.trim() ? { message: message.trim() } : {}),
@@ -844,7 +902,7 @@ const api = {
     return payload.data
   },
   async hideSignedCollaborationProspect(dealId: number): Promise<void> {
-    const response = await fetch(`/api/collaboration/prospects/${dealId}/hide`, {
+    const response = await apiFetch(`/api/collaboration/prospects/${dealId}/hide`, {
       method: 'POST',
       headers: authHeaders(),
       cache: 'no-store',
@@ -853,7 +911,7 @@ const api = {
     if (!response.ok) throw new ApiRequestError(payload.error ?? 'Impossible de retirer ce prospect de votre liste.', response.status)
   },
   async collaborationClosingReport(dealId: number): Promise<CollaborationClosingReport | null> {
-    const response = await fetch(`/api/collaboration/${dealId}/closing-report`, {
+    const response = await apiFetch(`/api/collaboration/${dealId}/closing-report`, {
       headers: authHeaders(),
       cache: 'no-store',
     })
@@ -862,7 +920,7 @@ const api = {
     return payload.data
   },
   async saveCollaborationClosingDraft(dealId: number, draft: CollaborationClosingDraft): Promise<void> {
-    const response = await fetch(`/api/collaboration/${dealId}/closing-report/draft`, {
+    const response = await apiFetch(`/api/collaboration/${dealId}/closing-report/draft`, {
       method: 'PUT',
       headers: { ...authHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(draft),
@@ -874,7 +932,7 @@ const api = {
   async uploadCollaborationClosingAttachment(dealId: number, file: File): Promise<CollaborationClosingReport['evidence'][number]> {
     const form = new FormData()
     form.append('file', file)
-    const response = await fetch(`/api/collaboration/${dealId}/closing-report/attachments`, {
+    const response = await apiFetch(`/api/collaboration/${dealId}/closing-report/attachments`, {
       method: 'POST',
       headers: authHeaders(),
       body: form,
@@ -885,7 +943,7 @@ const api = {
     return payload.data
   },
   async submitCollaborationClosingReport(dealId: number, idempotencyKey: string): Promise<void> {
-    const response = await fetch(`/api/collaboration/${dealId}/closing-report/submit`, {
+    const response = await apiFetch(`/api/collaboration/${dealId}/closing-report/submit`, {
       method: 'POST',
       headers: { ...authHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ idempotencyKey }),
@@ -895,7 +953,7 @@ const api = {
     if (!response.ok) throw new ApiRequestError(payload.error ?? 'Impossible de soumettre le rapport.', response.status)
   },
   async declareCollaborationLost(dealId: number, reason: CollaborationLostReason): Promise<void> {
-    const response = await fetch(`/api/collaboration/${dealId}/lost`, {
+    const response = await apiFetch(`/api/collaboration/${dealId}/lost`, {
       method: 'POST',
       headers: { ...authHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ reason }),
@@ -905,19 +963,19 @@ const api = {
     if (!response.ok) throw new ApiRequestError(payload.error ?? 'Impossible de déclarer ce prospect perdu.', response.status)
   },
   async collaborationPendingAccessRequests(): Promise<CollaborationPendingAccessRequest[]> {
-    const response = await fetch('/api/collaboration/access-requests/pending', { headers: authHeaders() })
+    const response = await apiFetch('/api/collaboration/access-requests/pending', { headers: authHeaders() })
     const payload = await readJsonPayload<{ data?: CollaborationPendingAccessRequest[]; error?: string }>(response)
     if (!response.ok || !payload.data) throw new ApiRequestError(payload.error ?? 'Impossible de charger les demandes.', response.status)
     return payload.data
   },
   async collaborationTimeline(dealId: number): Promise<CollaborationTimeline> {
-    const response = await fetch(`/api/collaboration/${dealId}/timeline`, { headers: authHeaders() })
+    const response = await apiFetch(`/api/collaboration/${dealId}/timeline`, { headers: authHeaders() })
     const payload = await readJsonPayload<{ data?: CollaborationTimeline; error?: string }>(response)
     if (!response.ok || !payload.data) throw new ApiRequestError(payload.error ?? 'Impossible de charger la frise du prospect.', response.status)
     return payload.data
   },
   async decideCollaborationAccessRequest(requestId: number, decision: 'APPROVE' | 'REJECT'): Promise<void> {
-    const response = await fetch(`/api/collaboration/access-requests/${requestId}`, {
+    const response = await apiFetch(`/api/collaboration/access-requests/${requestId}`, {
       method: 'PATCH',
       headers: { ...authHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ decision }),
@@ -926,7 +984,7 @@ const api = {
     if (!response.ok) throw new ApiRequestError(payload.error ?? 'Impossible de traiter cette demande.', response.status)
   },
   async clientConfirmation(confirmationToken: string): Promise<ClientConfirmation> {
-    const response = await fetch(`/api/collaboration/public/confirmations/${confirmationToken}`)
+    const response = await apiFetch(`/api/collaboration/public/confirmations/${confirmationToken}`)
     const payload = await readJsonPayload<{ data?: ClientConfirmation; error?: string }>(response)
     if (!response.ok || !payload.data) throw new ApiRequestError(payload.error ?? 'Cette confirmation est introuvable.', response.status)
     return payload.data
@@ -935,7 +993,7 @@ const api = {
     confirmationToken: string,
     input: { code: string; answer: 'CONFIRMED' | 'DENIED' },
   ): Promise<{ result: 'CONFIRMED_BY_CLIENT' | 'DENIED' }> {
-    const response = await fetch(`/api/collaboration/public/confirmations/${confirmationToken}/respond`, {
+    const response = await apiFetch(`/api/collaboration/public/confirmations/${confirmationToken}/respond`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
@@ -957,81 +1015,81 @@ const api = {
   async uploadProfilePhoto(file: File): Promise<SessionUser> {
     const formData = new FormData()
     formData.append('photo', file)
-    const response = await fetch('/api/auth/profile/photo', { method: 'POST', headers: authHeaders(), body: formData })
-    const payload = await response.json().catch(() => ({})) as { user?: SessionUser; error?: string }
+    const response = await apiFetch('/api/auth/profile/photo', { method: 'POST', headers: authHeaders(), body: formData })
+    const payload = await readJsonPayloadOrEmpty(response) as { user?: SessionUser; error?: string }
     if (!response.ok || !payload.user) throw new Error(payload.error ?? 'Impossible d’enregistrer la photo de profil.')
     return payload.user
   },
   async createWithdrawal(input: { amount: number; operator: string; phoneNumber: string }): Promise<void> {
-    const response = await fetch('/api/workspace/withdrawals', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(input) })
-    const payload = await response.json() as { error?: string }
+    const response = await apiFetch('/api/workspace/withdrawals', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(input) })
+    const payload = await readJsonPayload(response) as { error?: string }
     if (!response.ok) throw new Error(payload.error ?? 'Impossible de créer la demande de retrait')
   },
   async createReport(input: NewReportInput): Promise<Report> {
-    const response = await fetch('/api/reports', {
+    const response = await apiFetch('/api/reports', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify(input),
     })
-    const payload = await response.json().catch(() => ({})) as { data?: Report; error?: string }
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: Report; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible d’enregistrer le rapport')
     return payload.data
   },
   async products(): Promise<Product[]> {
-    const response = await fetch('/api/products')
+    const response = await apiFetch('/api/products')
     if (!response.ok) throw new Error('Impossible de charger le catalogue')
-    const payload = await response.json() as { data: Product[] }
+    const payload = await readJsonPayload(response) as { data: Product[] }
     return payload.data
   },
   async marketplaceProducts(): Promise<MarketplaceProduct[]> {
-    const response = await fetch('/api/marketplace/products', { headers: authHeaders() })
-    const payload = await response.json().catch(() => ({})) as { data?: MarketplaceProduct[]; error?: string }
+    const response = await apiFetch('/api/marketplace/products', { headers: authHeaders() })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: MarketplaceProduct[]; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger la boutique.')
     return payload.data
   },
   async marketplacePaymentSettings(): Promise<MarketplacePaymentSettings> {
-    const response = await fetch('/api/marketplace/payment-settings', { headers: authHeaders() })
-    const payload = await response.json().catch(() => ({})) as { data?: MarketplacePaymentSettings; error?: string }
+    const response = await apiFetch('/api/marketplace/payment-settings', { headers: authHeaders() })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: MarketplacePaymentSettings; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les modes de paiement.')
     return payload.data
   },
   async marketplaceOrders(): Promise<MarketplaceOrder[]> {
-    const response = await fetch('/api/marketplace/orders', { headers: authHeaders() })
-    const payload = await response.json().catch(() => ({})) as { data?: MarketplaceOrder[]; error?: string }
+    const response = await apiFetch('/api/marketplace/orders', { headers: authHeaders() })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: MarketplaceOrder[]; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger vos commandes.')
     return payload.data
   },
   async createMarketplaceOrder(input: { items: Array<{ variantId: number; quantity: number }>; deliveryMethod: MarketplaceDeliveryMethod; paymentMethod: MarketplacePaymentMethod; deliveryAddress?: string; agentNote?: string }): Promise<MarketplaceOrder> {
-    const response = await fetch('/api/marketplace/orders', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(input) })
-    const payload = await response.json().catch(() => ({})) as { data?: MarketplaceOrder; error?: string }
+    const response = await apiFetch('/api/marketplace/orders', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(input) })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: MarketplaceOrder; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible d’enregistrer votre commande.')
     return payload.data
   },
   async submitMarketplacePaymentReference(id: number, paymentReference: string, paymentMethod?: MarketplaceMobilePaymentMethod): Promise<MarketplaceOrder> {
-    const response = await fetch(`/api/marketplace/orders/${id}/payment-reference`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ paymentReference, ...(paymentMethod ? { paymentMethod } : {}) }) })
-    const payload = await response.json().catch(() => ({})) as { data?: MarketplaceOrder; error?: string }
+    const response = await apiFetch(`/api/marketplace/orders/${id}/payment-reference`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ paymentReference, ...(paymentMethod ? { paymentMethod } : {}) }) })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: MarketplaceOrder; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible d’envoyer la référence de transaction.')
     return payload.data
   },
   async adminMarketplacePaymentSettings(): Promise<AdminMarketplacePaymentSettings> {
-    const response = await fetch('/api/admin/marketplace/payment-settings', { headers: authHeaders() })
-    const payload = await response.json().catch(() => ({})) as { data?: AdminMarketplacePaymentSettings; error?: string }
+    const response = await apiFetch('/api/admin/marketplace/payment-settings', { headers: authHeaders() })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: AdminMarketplacePaymentSettings; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les coordonnées de paiement.')
     return payload.data
   },
   async saveAdminMarketplacePaymentSettings(input: AdminMarketplacePaymentSettings, totp: string): Promise<AdminMarketplacePaymentSettings> {
-    const response = await fetch('/api/admin/marketplace/payment-settings', {
+    const response = await apiFetch('/api/admin/marketplace/payment-settings', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', ...authHeaders(), 'x-admin-totp': totp },
       body: JSON.stringify(input),
     })
-    const payload = await response.json().catch(() => ({})) as { data?: AdminMarketplacePaymentSettings; error?: string }
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: AdminMarketplacePaymentSettings; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible d’enregistrer les coordonnées de paiement.')
     return payload.data
   },
   async adminMarketplaceProducts(): Promise<MarketplaceProduct[]> {
-    const response = await fetch('/api/admin/marketplace/products', { headers: authHeaders() })
-    const payload = await response.json().catch(() => ({})) as { data?: MarketplaceProduct[]; error?: string }
+    const response = await apiFetch('/api/admin/marketplace/products', { headers: authHeaders() })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: MarketplaceProduct[]; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les articles marketplace.')
     return payload.data
   },
@@ -1044,129 +1102,129 @@ const api = {
     body.append('status', input.status)
     body.append('variants', JSON.stringify(input.variants))
     if (image) body.append('image', image)
-    const response = await fetch(id ? `/api/admin/marketplace/products/${id}` : '/api/admin/marketplace/products', {
+    const response = await apiFetch(id ? `/api/admin/marketplace/products/${id}` : '/api/admin/marketplace/products', {
       method: id ? 'PATCH' : 'POST',
       headers: authHeaders(),
       body,
     })
-    const payload = await response.json().catch(() => ({})) as { data?: MarketplaceProduct; error?: string }
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: MarketplaceProduct; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible d’enregistrer cet article.')
     return payload.data
   },
   async adminMarketplaceOrders(): Promise<MarketplaceOrder[]> {
-    const response = await fetch('/api/admin/marketplace/orders', { headers: authHeaders() })
-    const payload = await response.json().catch(() => ({})) as { data?: MarketplaceOrder[]; error?: string }
+    const response = await apiFetch('/api/admin/marketplace/orders', { headers: authHeaders() })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: MarketplaceOrder[]; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les commandes marketplace.')
     return payload.data
   },
   async updateAdminMarketplaceOrderStatus(id: number, status: MarketplaceOrderStatus): Promise<MarketplaceOrder> {
-    const response = await fetch(`/api/admin/marketplace/orders/${id}/status`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ status }) })
-    const payload = await response.json().catch(() => ({})) as { data?: MarketplaceOrder; error?: string }
+    const response = await apiFetch(`/api/admin/marketplace/orders/${id}/status`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ status }) })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: MarketplaceOrder; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de mettre à jour le statut de la commande.')
     return payload.data
   },
   async quoteAdminMarketplaceOrder(id: number, deliveryFee: number, totp: string): Promise<MarketplaceOrder> {
-    const response = await fetch(`/api/admin/marketplace/orders/${id}/quote`, {
+    const response = await apiFetch(`/api/admin/marketplace/orders/${id}/quote`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', ...authHeaders(), 'x-admin-totp': totp },
       body: JSON.stringify({ deliveryFee }),
     })
-    const payload = await response.json().catch(() => ({})) as { data?: MarketplaceOrder; error?: string }
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: MarketplaceOrder; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de transmettre le devis de remise.')
     return payload.data
   },
   async confirmAdminMarketplacePayment(id: number, paymentNote: string, totp: string): Promise<MarketplaceOrder> {
-    const response = await fetch(`/api/admin/marketplace/orders/${id}/payment`, {
+    const response = await apiFetch(`/api/admin/marketplace/orders/${id}/payment`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', ...authHeaders(), 'x-admin-totp': totp },
       body: JSON.stringify({ paymentNote }),
     })
-    const payload = await response.json().catch(() => ({})) as { data?: MarketplaceOrder; error?: string }
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: MarketplaceOrder; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de confirmer le paiement.')
     return payload.data
   },
-  async adminProducts(): Promise<AdminProduct[]> { const response = await fetch('/api/admin/products', { headers: authHeaders() }); const payload = await response.json() as { data?: AdminProduct[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger le catalogue admin'); return payload.data },
-  async agentProspects(): Promise<ProspectContact[]> { const response = await fetch('/api/prospects', { headers: authHeaders() }); const payload = await response.json() as { data?: ProspectContact[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les contacts de prospection'); return payload.data },
-  async subscriptionOverview(): Promise<SubscriptionOverview> { const response = await fetch('/api/subscriptions/me', { headers: authHeaders() }); const payload = await response.json() as { data?: SubscriptionOverview; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger votre badge abonné'); return payload.data },
+  async adminProducts(): Promise<AdminProduct[]> { const response = await apiFetch('/api/admin/products', { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: AdminProduct[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger le catalogue admin'); return payload.data },
+  async agentProspects(): Promise<ProspectContact[]> { const response = await apiFetch('/api/prospects', { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: ProspectContact[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les contacts de prospection'); return payload.data },
+  async subscriptionOverview(): Promise<SubscriptionOverview> { const response = await apiFetch('/api/subscriptions/me', { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: SubscriptionOverview; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger votre badge abonné'); return payload.data },
   async submitSubscription(transactionRef: string, proof: File): Promise<boolean> {
     const body = new FormData()
     body.append('transactionRef', transactionRef)
     body.append('proof', proof)
-    const response = await fetch('/api/subscriptions', { method: 'POST', headers: authHeaders(), body })
-    const payload = await response.json() as { error?: string; emailSent?: boolean }
+    const response = await apiFetch('/api/subscriptions', { method: 'POST', headers: authHeaders(), body })
+    const payload = await readJsonPayload(response) as { error?: string; emailSent?: boolean }
     if (!response.ok) throw new Error(payload.error ?? 'Impossible de transmettre votre demande d’abonnement')
     return payload.emailSent === true
   },
-  async adminSubscriptions(): Promise<AdminSubscriptionRequest[]> { const response = await fetch('/api/admin/subscriptions', { headers: authHeaders() }); const payload = await response.json() as { data?: AdminSubscriptionRequest[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les demandes de badge'); return payload.data },
-  async subscriptionProof(id: number): Promise<Blob> { const response = await fetch(`/api/admin/subscriptions/${id}/proof`, { headers: authHeaders() }); if (!response.ok) { const payload = await response.json() as { error?: string }; throw new Error(payload.error ?? 'Impossible de charger le justificatif') } return response.blob() },
-  async reviewSubscription(id: number, decision: 'APPROVED' | 'REJECTED', reason?: string): Promise<void> { const response = await fetch(`/api/admin/subscriptions/${id}/review`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ decision, reason }) }); const payload = await response.json() as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de traiter la demande') },
-  async adminProspects(): Promise<ProspectContact[]> { const response = await fetch('/api/admin/prospects', { headers: authHeaders() }); const payload = await response.json() as { data?: ProspectContact[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les prospects'); return payload.data },
-  async createProspect(input: NewProspectContact): Promise<ProspectContact> { const response = await fetch('/api/admin/prospects', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(input) }); const payload = await response.json() as { data?: ProspectContact; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de créer le contact prospect'); return payload.data },
-  async updateProspect(id: number, input: NewProspectContact): Promise<ProspectContact> { const response = await fetch(`/api/admin/prospects/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(input) }); const payload = await response.json() as { data?: ProspectContact; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier le contact prospect'); return payload.data },
-  async deleteProspect(id: number): Promise<void> { const response = await fetch(`/api/admin/prospects/${id}`, { method: 'DELETE', headers: authHeaders() }); const payload = await response.json() as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de supprimer le prospect') },
-  async createProduct(input: Omit<Product, 'id'>): Promise<AdminProduct> { const response = await fetch('/api/admin/products', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(input) }); const payload = await response.json() as { data?: AdminProduct; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de créer le produit'); return payload.data },
-  async updateProductStatus(id: number, status: 'BROUILLON' | 'PUBLIE' | 'ARCHIVE'): Promise<AdminProduct> { const response = await fetch(`/api/admin/products/${id}/status`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ status }) }); const payload = await response.json() as { data?: AdminProduct; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier le produit'); return payload.data },
-  async adminDashboard(): Promise<AdminDashboardData> { const response = await fetch('/api/admin/dashboard', { headers: authHeaders() }); const payload = await response.json() as { data?: AdminDashboardData; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Session administrateur expirée'); return payload.data },
+  async adminSubscriptions(): Promise<AdminSubscriptionRequest[]> { const response = await apiFetch('/api/admin/subscriptions', { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: AdminSubscriptionRequest[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les demandes de badge'); return payload.data },
+  async subscriptionProof(id: number): Promise<Blob> { const response = await apiFetch(`/api/admin/subscriptions/${id}/proof`, { headers: authHeaders() }); if (!response.ok) { const payload = await readJsonPayload(response) as { error?: string }; throw new Error(payload.error ?? 'Impossible de charger le justificatif') } return response.blob() },
+  async reviewSubscription(id: number, decision: 'APPROVED' | 'REJECTED', reason?: string): Promise<void> { const response = await apiFetch(`/api/admin/subscriptions/${id}/review`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ decision, reason }) }); const payload = await readJsonPayload(response) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de traiter la demande') },
+  async adminProspects(): Promise<ProspectContact[]> { const response = await apiFetch('/api/admin/prospects', { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: ProspectContact[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les prospects'); return payload.data },
+  async createProspect(input: NewProspectContact): Promise<ProspectContact> { const response = await apiFetch('/api/admin/prospects', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(input) }); const payload = await readJsonPayload(response) as { data?: ProspectContact; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de créer le contact prospect'); return payload.data },
+  async updateProspect(id: number, input: NewProspectContact): Promise<ProspectContact> { const response = await apiFetch(`/api/admin/prospects/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(input) }); const payload = await readJsonPayload(response) as { data?: ProspectContact; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier le contact prospect'); return payload.data },
+  async deleteProspect(id: number): Promise<void> { const response = await apiFetch(`/api/admin/prospects/${id}`, { method: 'DELETE', headers: authHeaders() }); const payload = await readJsonPayload(response) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de supprimer le prospect') },
+  async createProduct(input: CreateProductInput): Promise<AdminProduct> { const response = await apiFetch('/api/admin/products', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(input) }); const payload = await readJsonPayload(response) as { data?: AdminProduct; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de créer le produit'); return payload.data },
+  async updateProductStatus(id: number, status: 'BROUILLON' | 'PUBLIE' | 'ARCHIVE'): Promise<AdminProduct> { const response = await apiFetch(`/api/admin/products/${id}/status`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ status }) }); const payload = await readJsonPayload(response) as { data?: AdminProduct; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier le produit'); return payload.data },
+  async adminDashboard(): Promise<AdminDashboardData> { const response = await apiFetch('/api/admin/dashboard', { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: AdminDashboardData; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Session administrateur expirée'); return payload.data },
   async startAdminTotpEnrollment(password: string): Promise<{ secret: string; uri: string }> {
-    const response = await fetch('/api/admin/collaboration/2fa/enroll/start', {
+    const response = await apiFetch('/api/admin/collaboration/2fa/enroll/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify({ password }),
     })
-    const payload = await response.json().catch(() => ({})) as { data?: { secret?: string; uri?: string }; error?: string }
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: { secret?: string; uri?: string }; error?: string }
     if (!response.ok || !payload.data?.secret || !payload.data.uri) {
       throw new ApiRequestError(payload.error ?? 'Impossible de démarrer la configuration du code administrateur.', response.status)
     }
     return { secret: payload.data.secret, uri: payload.data.uri }
   },
   async verifyAdminTotpEnrollment(code: string): Promise<void> {
-    const response = await fetch('/api/admin/collaboration/2fa/enroll/verify', {
+    const response = await apiFetch('/api/admin/collaboration/2fa/enroll/verify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify({ code }),
     })
-    const payload = await response.json().catch(() => ({})) as { data?: { enabled?: boolean }; error?: string }
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: { enabled?: boolean }; error?: string }
     if (!response.ok || payload.data?.enabled !== true) {
       throw new ApiRequestError(payload.error ?? 'Impossible de vérifier le code administrateur.', response.status)
     }
   },
   async adminCollaborationDashboard(totp: string): Promise<AdminCollaborationDashboard> {
-    const response = await fetch('/api/admin/collaboration/dashboard', { headers: { ...authHeaders(), 'x-admin-totp': totp } })
-    const payload = await response.json().catch(() => ({})) as { data?: AdminCollaborationDashboard; error?: string }
+    const response = await apiFetch('/api/admin/collaboration/dashboard', { headers: { ...authHeaders(), 'x-admin-totp': totp } })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: AdminCollaborationDashboard; error?: string }
     if (!response.ok || !payload.data) throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
     return payload.data
   },
   async adminCollaborationTeam(totp: string): Promise<AdminCollaborationTeamMember[]> {
-    const response = await fetch('/api/admin/collaboration/team', { headers: { ...authHeaders(), 'x-admin-totp': totp } })
-    const payload = await response.json().catch(() => ({})) as { data?: AdminCollaborationTeamMember[]; error?: string }
+    const response = await apiFetch('/api/admin/collaboration/team', { headers: { ...authHeaders(), 'x-admin-totp': totp } })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: AdminCollaborationTeamMember[]; error?: string }
     if (!response.ok || !payload.data) throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
     return payload.data
   },
   async inviteAdminCollaborationTeamMember(totp: string, input: { email: string; role: AdminCollaborationTeamMember['role'] }): Promise<Pick<AdminCollaborationTeamMember, 'id' | 'email' | 'role' | 'status'>> {
-    const response = await fetch('/api/admin/collaboration/team/invitations', {
+    const response = await apiFetch('/api/admin/collaboration/team/invitations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...authHeaders(), 'x-admin-totp': totp },
       body: JSON.stringify(input),
     })
-    const payload = await response.json().catch(() => ({})) as { data?: Pick<AdminCollaborationTeamMember, 'id' | 'email' | 'role' | 'status'>; error?: string }
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: Pick<AdminCollaborationTeamMember, 'id' | 'email' | 'role' | 'status'>; error?: string }
     if (!response.ok || !payload.data) throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
     return payload.data
   },
   async resendAdminCollaborationTeamInvitation(totp: string, userId: number): Promise<void> {
-    const response = await fetch(`/api/admin/collaboration/team/${userId}/invitation`, {
+    const response = await apiFetch(`/api/admin/collaboration/team/${userId}/invitation`, {
       method: 'POST',
       headers: { ...authHeaders(), 'x-admin-totp': totp },
     })
-    const payload = await response.json().catch(() => ({})) as { error?: string }
+    const payload = await readJsonPayloadOrEmpty(response) as { error?: string }
     if (!response.ok) throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
   },
   async adminSignedContracts(totp: string, page: number, limit: number, filters: AdminSignedContractsFilters): Promise<AdminCollaborationPage<AdminSignedContract>> {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) })
     for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value)
-    const response = await fetch(`/api/admin/collaboration/contracts/signed?${params}`, {
+    const response = await apiFetch(`/api/admin/collaboration/contracts/signed?${params}`, {
       headers: { ...authHeaders(), 'x-admin-totp': totp },
     })
-    const payload = await response.json().catch(() => ({})) as {
+    const payload = await readJsonPayloadOrEmpty(response) as {
       data?: AdminSignedContract[]
       pagination?: AdminCollaborationPagination
       error?: string
@@ -1180,32 +1238,32 @@ const api = {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) })
     if (status) params.set('status', status)
     for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value)
-    const response = await fetch(`/api/admin/collaboration/deals?${params}`, { headers: { ...authHeaders(), 'x-admin-totp': totp } })
-    const payload = await response.json().catch(() => ({})) as { data?: AdminCollaborationDealSummary[]; pagination?: AdminCollaborationPagination; error?: string }
+    const response = await apiFetch(`/api/admin/collaboration/deals?${params}`, { headers: { ...authHeaders(), 'x-admin-totp': totp } })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: AdminCollaborationDealSummary[]; pagination?: AdminCollaborationPagination; error?: string }
     if (!response.ok || !payload.data || !payload.pagination) throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
     return { data: payload.data, pagination: payload.pagination }
   },
   async adminCollaborationOverrides(totp: string, page = 1, limit = 50, filters: Pick<AdminAuditFilters, 'from' | 'to'> = {}): Promise<AdminCollaborationPage<AdminCollaborationOverrideSummary>> {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) })
     for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value)
-    const response = await fetch(`/api/admin/collaboration/deals/overrides?${params}`, { headers: { ...authHeaders(), 'x-admin-totp': totp } })
-    const payload = await response.json().catch(() => ({})) as { data?: AdminCollaborationOverrideSummary[]; pagination?: AdminCollaborationPagination; error?: string }
+    const response = await apiFetch(`/api/admin/collaboration/deals/overrides?${params}`, { headers: { ...authHeaders(), 'x-admin-totp': totp } })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: AdminCollaborationOverrideSummary[]; pagination?: AdminCollaborationPagination; error?: string }
     if (!response.ok || !payload.data || !payload.pagination) throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
     return { data: payload.data, pagination: payload.pagination }
   },
   async adminCollaborationReadyToSign(totp: string, page = 1, limit = 50, filters: AdminCollaborationQueueFilters = {}): Promise<AdminCollaborationPage<AdminCollaborationReadyDeal>> {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) })
     for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value)
-    const response = await fetch(`/api/admin/collaboration/deals/ready-to-sign?${params}`, { headers: { ...authHeaders(), 'x-admin-totp': totp } })
-    const payload = await response.json().catch(() => ({})) as { data?: AdminCollaborationReadyDeal[]; pagination?: AdminCollaborationPagination; error?: string }
+    const response = await apiFetch(`/api/admin/collaboration/deals/ready-to-sign?${params}`, { headers: { ...authHeaders(), 'x-admin-totp': totp } })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: AdminCollaborationReadyDeal[]; pagination?: AdminCollaborationPagination; error?: string }
     if (!response.ok || !payload.data || !payload.pagination) throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
     return { data: payload.data, pagination: payload.pagination }
   },
   async adminCollaborationAlerts(totp: string, type: AdminCollaborationAlert['type'], page = 1, limit = 50, filters: Pick<AdminAuditFilters, 'from' | 'to'> & { agentId?: string } = {}): Promise<AdminCollaborationPage<AdminCollaborationAlert>> {
     const params = new URLSearchParams({ type, page: String(page), limit: String(limit) })
     for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value)
-    const response = await fetch(`/api/admin/collaboration/alerts?${params}`, { headers: { ...authHeaders(), 'x-admin-totp': totp } })
-    const payload = await response.json().catch(() => ({})) as { data?: AdminCollaborationAlert[]; pagination?: AdminCollaborationPagination; error?: string }
+    const response = await apiFetch(`/api/admin/collaboration/alerts?${params}`, { headers: { ...authHeaders(), 'x-admin-totp': totp } })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: AdminCollaborationAlert[]; pagination?: AdminCollaborationPagination; error?: string }
     if (!response.ok || !payload.data || !payload.pagination) throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
     return { data: payload.data, pagination: payload.pagination }
   },
@@ -1215,36 +1273,36 @@ const api = {
   async adminCollaborationCommissionsByStatus(totp: string, status: 'PENDING' | 'ON_HOLD', page = 1, limit = 50, filters: Pick<AdminAuditFilters, 'from' | 'to'> = {}): Promise<AdminCollaborationPage<AdminCollaborationCommission>> {
     const params = new URLSearchParams({ status, page: String(page), limit: String(limit) })
     for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value)
-    const response = await fetch(`/api/admin/collaboration/commissions?${params}`, { headers: { ...authHeaders(), 'x-admin-totp': totp } })
-    const payload = await response.json().catch(() => ({})) as { data?: AdminCollaborationCommission[]; pagination?: AdminCollaborationPagination; error?: string }
+    const response = await apiFetch(`/api/admin/collaboration/commissions?${params}`, { headers: { ...authHeaders(), 'x-admin-totp': totp } })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: AdminCollaborationCommission[]; pagination?: AdminCollaborationPagination; error?: string }
     if (!response.ok || !payload.data || !payload.pagination) throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
     return { data: payload.data, pagination: payload.pagination }
   },
   async adminCollaborationTrust(totp: string, page = 1, limit = 50): Promise<AdminCollaborationPage<AdminCollaborationTrustAgent> & { formulaVersion: number }> {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) })
-    const response = await fetch(`/api/admin/collaboration/trust?${params}`, { headers: { ...authHeaders(), 'x-admin-totp': totp } })
-    const payload = await response.json().catch(() => ({})) as { data?: AdminCollaborationTrustAgent[]; pagination?: AdminCollaborationPagination; formulaVersion?: number; error?: string }
+    const response = await apiFetch(`/api/admin/collaboration/trust?${params}`, { headers: { ...authHeaders(), 'x-admin-totp': totp } })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: AdminCollaborationTrustAgent[]; pagination?: AdminCollaborationPagination; formulaVersion?: number; error?: string }
     if (!response.ok || !payload.data || !payload.pagination || typeof payload.formulaVersion !== 'number') throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
     return { data: payload.data, pagination: payload.pagination, formulaVersion: payload.formulaVersion }
   },
   async adminCollaborationActiveAgents(totp: string, page = 1, limit = 50): Promise<AdminCollaborationPage<AdminCollaborationActiveAgent>> {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) })
-    const response = await fetch(`/api/admin/collaboration/agents/active?${params}`, { headers: { ...authHeaders(), 'x-admin-totp': totp } })
-    const payload = await response.json().catch(() => ({})) as { data?: AdminCollaborationActiveAgent[]; pagination?: AdminCollaborationPagination; error?: string }
+    const response = await apiFetch(`/api/admin/collaboration/agents/active?${params}`, { headers: { ...authHeaders(), 'x-admin-totp': totp } })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: AdminCollaborationActiveAgent[]; pagination?: AdminCollaborationPagination; error?: string }
     if (!response.ok || !payload.data || !payload.pagination) throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
     return { data: payload.data, pagination: payload.pagination }
   },
   async adminCollaborationAudit(totp: string, filters: AdminAuditFilters, page = 1, limit = 50): Promise<AdminCollaborationPage<AdminCollaborationAuditEntry> & { chainSequence: string }> {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) })
     for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value)
-    const response = await fetch(`/api/admin/collaboration/audit?${params}`, { headers: { ...authHeaders(), 'x-admin-totp': totp } })
-    const payload = await response.json().catch(() => ({})) as { data?: AdminCollaborationAuditEntry[]; pagination?: AdminCollaborationPagination; chainSequence?: string; error?: string }
+    const response = await apiFetch(`/api/admin/collaboration/audit?${params}`, { headers: { ...authHeaders(), 'x-admin-totp': totp } })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: AdminCollaborationAuditEntry[]; pagination?: AdminCollaborationPagination; chainSequence?: string; error?: string }
     if (!response.ok || !payload.data || !payload.pagination || payload.chainSequence === undefined) throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
     return { data: payload.data, pagination: payload.pagination, chainSequence: payload.chainSequence }
   },
   async adminCollaborationAuditVerification(totp: string): Promise<AdminAuditVerification> {
-    const response = await fetch('/api/admin/collaboration/audit/verification', { headers: { ...authHeaders(), 'x-admin-totp': totp } })
-    const payload = await response.json().catch(() => ({})) as { data?: AdminAuditVerification; error?: string }
+    const response = await apiFetch('/api/admin/collaboration/audit/verification', { headers: { ...authHeaders(), 'x-admin-totp': totp } })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: AdminAuditVerification; error?: string }
     if (!response.ok || !payload.data) throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
     return payload.data
   },
@@ -1252,41 +1310,41 @@ const api = {
     const params = new URLSearchParams()
     for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value)
     const query = params.toString()
-    const response = await fetch(`/api/admin/collaboration/audit/export.csv${query ? `?${query}` : ''}`, {
+    const response = await apiFetch(`/api/admin/collaboration/audit/export.csv${query ? `?${query}` : ''}`, {
       headers: { ...authHeaders(), 'x-admin-totp': totp },
       cache: 'no-store',
     })
     if (!response.ok) {
-      const payload = await response.json().catch(() => ({})) as { error?: string }
+      const payload = await readJsonPayloadOrEmpty(response) as { error?: string }
       throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
     }
     return response.blob()
   },
   async decideAdminCollaborationCommission(commissionId: number, totp: string, input: { action: 'RELEASE' | 'CANCEL' | 'REASSIGN'; reason: string; targetAgentId?: number }): Promise<void> {
-    const response = await fetch(`/api/admin/collaboration/commissions/${commissionId}/decision`, {
+    const response = await apiFetch(`/api/admin/collaboration/commissions/${commissionId}/decision`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', ...authHeaders(), 'x-admin-totp': totp },
       body: JSON.stringify(input),
     })
-    const payload = await response.json().catch(() => ({})) as { error?: string }
+    const payload = await readJsonPayloadOrEmpty(response) as { error?: string }
     if (!response.ok) throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
   },
   async resolveAdminCollaborationDispute(dealId: number, totp: string, reason: string): Promise<void> {
-    const response = await fetch(`/api/admin/collaboration/deals/${dealId}/dispute-resolution`, {
+    const response = await apiFetch(`/api/admin/collaboration/deals/${dealId}/dispute-resolution`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...authHeaders(), 'x-admin-totp': totp },
       body: JSON.stringify({ reason }),
     })
-    const payload = await response.json().catch(() => ({})) as { error?: string }
+    const payload = await readJsonPayloadOrEmpty(response) as { error?: string }
     if (!response.ok) throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
   },
   async updateAdminAgentStatus(userId: number, totp: string, status: 'ACTIF' | 'SUSPENDU', reason: string): Promise<void> {
-    const response = await fetch(`/api/admin/agents/${userId}/status`, {
+    const response = await apiFetch(`/api/admin/agents/${userId}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', ...authHeaders(), 'x-admin-totp': totp },
       body: JSON.stringify({ status, reason }),
     })
-    const payload = await response.json().catch(() => ({})) as { error?: string }
+    const payload = await readJsonPayloadOrEmpty(response) as { error?: string }
     if (!response.ok) throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
   },
   async signAdminCollaborationDeal(dealId: number, totp: string, input: { contractReference: string; contractDate: string; contractAmount: string; file: File }): Promise<AdminCollaborationSignatureResult> {
@@ -1295,29 +1353,29 @@ const api = {
     body.set('contractDate', input.contractDate)
     body.set('contractAmount', input.contractAmount)
     body.set('file', input.file)
-    const response = await fetch(`/api/admin/collaboration/deals/${dealId}/signature`, {
+    const response = await apiFetch(`/api/admin/collaboration/deals/${dealId}/signature`, {
       method: 'POST',
       headers: { ...authHeaders(), 'x-admin-totp': totp },
       body,
     })
-    const payload = await response.json().catch(() => ({})) as { data?: AdminCollaborationSignatureResult; error?: string }
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: AdminCollaborationSignatureResult; error?: string }
     if (!response.ok || !payload.data) throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
     return payload.data
   },
   async exportAdminCollaborationCommissions(totp: string): Promise<Blob> {
-    const response = await fetch('/api/admin/collaboration/commissions/export.csv', {
+    const response = await apiFetch('/api/admin/collaboration/commissions/export.csv', {
       headers: { ...authHeaders(), 'x-admin-totp': totp },
       cache: 'no-store',
     })
     if (!response.ok) {
-      const payload = await response.json().catch(() => ({})) as { error?: string }
+      const payload = await readJsonPayloadOrEmpty(response) as { error?: string }
       throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
     }
     return response.blob()
   },
   async adminCollaborationDeal(dealId: number, totp: string): Promise<AdminCollaborationDealDetail> {
-    const response = await fetch(`/api/admin/collaboration/deals/${dealId}`, { headers: { ...authHeaders(), 'x-admin-totp': totp } })
-    const payload = await response.json().catch(() => ({})) as { data?: AdminCollaborationDealDetail; error?: string }
+    const response = await apiFetch(`/api/admin/collaboration/deals/${dealId}`, { headers: { ...authHeaders(), 'x-admin-totp': totp } })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: AdminCollaborationDealDetail; error?: string }
     if (!response.ok || !payload.data) throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
     return payload.data
   },
@@ -1325,12 +1383,12 @@ const api = {
     reviewAssignedToId?: number | null
     signAssignedToId?: number | null
   }): Promise<{ reviewAssignedToId: number | null; signAssignedToId: number | null }> {
-    const response = await fetch(`/api/admin/collaboration/deals/${dealId}/assignment`, {
+    const response = await apiFetch(`/api/admin/collaboration/deals/${dealId}/assignment`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', ...authHeaders(), 'x-admin-totp': totp },
       body: JSON.stringify(input),
     })
-    const payload = await response.json().catch(() => ({})) as {
+    const payload = await readJsonPayloadOrEmpty(response) as {
       data?: { reviewAssignedToId: number | null; signAssignedToId: number | null }
       error?: string
     }
@@ -1338,39 +1396,39 @@ const api = {
     return payload.data
   },
   async restoreAdminHiddenCollaborationAgent(dealId: number, agentId: number, totp: string): Promise<void> {
-    const response = await fetch(`/api/admin/collaboration/deals/${dealId}/hidden-agents/${agentId}/restore`, {
+    const response = await apiFetch(`/api/admin/collaboration/deals/${dealId}/hidden-agents/${agentId}/restore`, {
       method: 'PATCH',
       headers: { ...authHeaders(), 'x-admin-totp': totp },
       cache: 'no-store',
     })
-    const payload = await response.json().catch(() => ({})) as { error?: string }
+    const payload = await readJsonPayloadOrEmpty(response) as { error?: string }
     if (!response.ok) throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
   },
   async decideAdminCollaborationDeal(dealId: number, totp: string, input: { decision: 'CONFIRM' | 'REJECT'; reason?: string; overrideConfirmation?: boolean }): Promise<void> {
-    const response = await fetch(`/api/admin/collaboration/deals/${dealId}/decision`, {
+    const response = await apiFetch(`/api/admin/collaboration/deals/${dealId}/decision`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', ...authHeaders(), 'x-admin-totp': totp },
       body: JSON.stringify(input),
     })
-    const payload = await response.json().catch(() => ({})) as { error?: string }
+    const payload = await readJsonPayloadOrEmpty(response) as { error?: string }
     if (!response.ok) throw new ApiRequestError(payload.error ?? adminCollaborationErrorMessage(response.status), response.status)
   },
   async updateAgentStatus(userId: number, status: 'ACTIF' | 'SUSPENDU'): Promise<{ id: number; status: string; email: string }> {
-    const response = await fetch(`/api/admin/agents/${userId}/status`, {
+    const response = await apiFetch(`/api/admin/agents/${userId}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify({ status }),
     })
-    const payload = await response.json().catch(() => ({})) as { data?: { id: number; status: string; email: string }; error?: string; message?: string }
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: { id: number; status: string; email: string }; error?: string; message?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier le statut du compte agent')
     return payload.data
   },
-  async search(query: string): Promise<SearchResult[]> { const params = new URLSearchParams({ q: query }); const response = await fetch(`/api/workspace/search?${params}`, { headers: authHeaders() }); const payload = await response.json() as { data?: SearchResult[]; error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Recherche impossible'); return payload.data ?? [] },
-  async communityFeed(): Promise<CommunityFeed> { const response = await fetch('/api/community/feed', { headers: authHeaders() }); const payload = await response.json() as { data?: CommunityFeed; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger le forum'); return payload.data },
+  async search(query: string): Promise<SearchResult[]> { const params = new URLSearchParams({ q: query }); const response = await apiFetch(`/api/workspace/search?${params}`, { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: SearchResult[]; error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Recherche impossible'); return payload.data ?? [] },
+  async communityFeed(): Promise<CommunityFeed> { const response = await apiFetch('/api/community/feed', { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: CommunityFeed; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger le forum'); return payload.data },
   async searchCommunityPosts(query: string, offset = 0): Promise<{ posts: CommunityPost[]; hasMore: boolean }> {
     const params = new URLSearchParams({ q: query, offset: String(offset) })
-    const response = await fetch(`/api/community/search?${params}`, { headers: authHeaders() })
-    const payload = await response.json() as { data?: { posts: CommunityPost[]; hasMore: boolean }; error?: string }
+    const response = await apiFetch(`/api/community/search?${params}`, { headers: authHeaders() })
+    const payload = await readJsonPayload(response) as { data?: { posts: CommunityPost[]; hasMore: boolean }; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de rechercher dans la communauté')
     return payload.data
   },
@@ -1378,59 +1436,59 @@ const api = {
     const body = media
       ? (() => { const form = new FormData(); form.append('title', input.title); form.append('content', input.content); form.append('category', input.category); form.append('media', media); return form })()
       : JSON.stringify(input)
-    const response = await fetch('/api/community/posts', {
+    const response = await apiFetch('/api/community/posts', {
       method: 'POST',
       headers: media ? authHeaders() : { 'Content-Type': 'application/json', ...authHeaders() },
       body,
     })
-    const payload = await response.json() as { data?: CommunityPost; error?: string }
+    const payload = await readJsonPayload(response) as { data?: CommunityPost; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de publier le message')
     return payload.data
   },
-  async adminCommunityPosts(): Promise<CommunityPost[]> { const response = await fetch('/api/admin/community/posts', { headers: authHeaders() }); const payload = await response.json() as { data?: CommunityPost[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les actualités de la communauté'); return payload.data },
+  async adminCommunityPosts(): Promise<CommunityPost[]> { const response = await apiFetch('/api/admin/community/posts', { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: CommunityPost[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les actualités de la communauté'); return payload.data },
   async createAdminCommunityPost(input: { title: string; content: string; category: 'Discussion' | 'Question' | 'Astuce' }, media?: File | null): Promise<CommunityPost> {
     const body = media
       ? (() => { const form = new FormData(); form.append('title', input.title); form.append('content', input.content); form.append('category', input.category); form.append('media', media); return form })()
       : JSON.stringify(input)
-    const response = await fetch('/api/admin/community/posts', {
+    const response = await apiFetch('/api/admin/community/posts', {
       method: 'POST',
       headers: media ? authHeaders() : { 'Content-Type': 'application/json', ...authHeaders() },
       body,
     })
-    const payload = await response.json() as { data?: CommunityPost; error?: string }
+    const payload = await readJsonPayload(response) as { data?: CommunityPost; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de publier le contenu')
     return payload.data
   },
-  async updateCommunityPost(postId: number, input: { title: string; content: string; category: 'Discussion' | 'Question' | 'Astuce' }): Promise<Pick<CommunityPost, 'id' | 'title' | 'content' | 'category'>> { const response = await fetch(`/api/community/posts/${postId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(input) }); const payload = await response.json() as { data?: Pick<CommunityPost, 'id' | 'title' | 'content' | 'category'>; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier la publication'); return payload.data },
-  async setCommunityPostHidden(postId: number, hidden: boolean): Promise<void> { const response = await fetch(`/api/community/posts/${postId}/visibility`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ hidden }) }); const payload = await response.json() as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de modifier la visibilité de la publication'); },
-  async deleteCommunityPost(postId: number): Promise<void> { const response = await fetch(`/api/community/posts/${postId}`, { method: 'DELETE', headers: authHeaders() }); const payload = await response.json().catch(() => ({})) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de supprimer la publication'); },
-  async createCommunityComment(postId: number, content: string, parentCommentId: number | null = null): Promise<CommunityComment> { const response = await fetch(`/api/community/posts/${postId}/comments`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ content, parentCommentId }) }); const payload = await response.json() as { data?: CommunityComment; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible d’ajouter le commentaire'); return payload.data },
-  async updateCommunityComment(commentId: number, content: string): Promise<Pick<CommunityComment, 'id' | 'content'>> { const response = await fetch(`/api/community/comments/${commentId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ content }) }); const payload = await response.json() as { data?: Pick<CommunityComment, 'id' | 'content'>; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier le commentaire'); return payload.data },
-  async setCommunityCommentHidden(commentId: number, hidden: boolean): Promise<void> { const response = await fetch(`/api/community/comments/${commentId}/visibility`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ hidden }) }); const payload = await response.json() as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de modifier la visibilité du commentaire'); },
-  async deleteCommunityComment(commentId: number): Promise<void> { const response = await fetch(`/api/community/comments/${commentId}`, { method: 'DELETE', headers: authHeaders() }); const payload = await response.json().catch(() => ({})) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de supprimer le commentaire'); },
-  async communityChatAgents(): Promise<ChatAgent[]> { const response = await fetch('/api/community/chat/agents', { headers: authHeaders() }); const payload = await response.json() as { data?: ChatAgent[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les agents'); return payload.data },
-  async communityChatConversations(): Promise<ChatConversation[]> { const response = await fetch('/api/community/chat/conversations', { headers: authHeaders() }); const payload = await response.json() as { data?: ChatConversation[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les conversations'); return payload.data },
-  async startCommunityChat(agentId: number): Promise<number> { const response = await fetch('/api/community/chat/conversations', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ agentId }) }); const payload = await response.json() as { data?: { id: number }; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de démarrer la conversation'); return payload.data.id },
-  async setCommunityChatArchived(conversationId: number, archived: boolean): Promise<string | null> { const response = await fetch(`/api/community/chat/conversations/${conversationId}/archive`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ archived }) }); const payload = await response.json() as { data?: { archivedAt: string | null }; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier l’archivage'); return payload.data.archivedAt },
-  async deleteCommunityChatConversation(conversationId: number): Promise<void> { const response = await fetch(`/api/community/chat/conversations/${conversationId}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ scope: 'me' }) }); const payload = await response.json() as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de supprimer la conversation'); },
-  async sendCommunityChatMedia(conversationId: number, media: File, caption: string): Promise<ChatMessage> { const form = new FormData(); form.append('media', media); form.append('caption', caption); const response = await fetch(`/api/community/chat/conversations/${conversationId}/messages/media`, { method: 'POST', headers: authHeaders(), body: form }); const payload = await response.json() as { data?: ChatMessage; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible d’envoyer le média'); return payload.data },
-  async communityChatMedia(url: string): Promise<Blob> { const response = await fetch(url, { headers: authHeaders() }); if (!response.ok) throw new Error('Impossible de charger le média.'); return response.blob() },
-  async deleteCommunityChatMessage(conversationId: number, messageId: number): Promise<{ deletedMessage: ChatMessage; lastMessage: ChatMessage | null; updatedAt: string; unreadCount: number }> { const response = await fetch(`/api/community/chat/conversations/${conversationId}/messages/${messageId}`, { method: 'DELETE', headers: authHeaders() }); const payload = await response.json() as { data?: { deletedMessage: ChatMessage; lastMessage: ChatMessage | null; updatedAt: string; unreadCount: number }; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de supprimer le message'); return payload.data },
-  async hideCommunityChatMessage(conversationId: number, messageId: number): Promise<{ lastMessage: ChatMessage | null; updatedAt: string; unreadCount: number }> { const response = await fetch(`/api/community/chat/conversations/${conversationId}/messages/${messageId}/me`, { method: 'DELETE', headers: authHeaders() }); const payload = await response.json() as { data?: { lastMessage: ChatMessage | null; updatedAt: string; unreadCount: number }; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de supprimer le message pour vous'); return payload.data },
-  async communityChatMessages(conversationId: number): Promise<ChatMessage[]> { const response = await fetch(`/api/community/chat/conversations/${conversationId}/messages`, { headers: authHeaders() }); const payload = await response.json() as { data?: ChatMessage[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les messages'); return payload.data },
-  async markCommunityChatRead(conversationId: number): Promise<void> { const response = await fetch(`/api/community/chat/conversations/${conversationId}/read`, { method: 'PATCH', headers: authHeaders() }); const payload = await response.json() as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de marquer les messages comme lus'); },
-  async setCommunityLike(postId: number, liked: boolean): Promise<{ liked: boolean; likesCount: number }> { const response = await fetch(`/api/community/posts/${postId}/like`, { method: liked ? 'POST' : 'DELETE', headers: authHeaders() }); const payload = await response.json() as { data?: { liked: boolean; likesCount: number }; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier la réaction'); return payload.data; },
-  async reportCommunityContent(input: { targetType: 'POST' | 'COMMENT'; targetId: number; reason: string }): Promise<void> { const response = await fetch('/api/community/reports', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(input) }); const payload = await response.json() as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de signaler ce contenu'); },
-  async adminCommunityReports(): Promise<CommunityContentReport[]> { const response = await fetch('/api/admin/community/reports', { headers: authHeaders() }); const payload = await response.json() as { data?: CommunityContentReport[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les signalements'); return payload.data },
-  async moderateCommunityReport(id: number, action: 'HIDE' | 'DISMISS'): Promise<void> { const response = await fetch(`/api/admin/community/reports/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action }) }); const payload = await response.json() as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de traiter le signalement'); },
-  async adminApplications(): Promise<AdminApplication[]> { const response = await fetch('/api/admin/applications', { headers: authHeaders() }); const payload = await response.json() as { data: AdminApplication[] }; return payload.data },
-  async updateApplication(id: number, status: string, decisionReason?: string): Promise<ApplicationDecision> { const response = await fetch(`/api/admin/applications/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ status, decisionReason }) }); const payload = await response.json().catch(() => ({})) as ApplicationDecision & { error?: string }; if (!response.ok) throw new Error(payload.error ?? `Erreur serveur (${response.status}) pendant le traitement de l’inscription`); return payload },
-  async resendApplicationApprovalEmail(id: number): Promise<string> { const response = await fetch(`/api/admin/applications/${id}/resend-approval-email`, { method: 'POST', headers: authHeaders() }); const payload = await response.json().catch(() => ({})) as { message?: string; error?: string }; if (!response.ok) throw new Error(payload.error ?? `Erreur serveur (${response.status}) pendant le renvoi de l’email`); return payload.message ?? 'Email de confirmation renvoyé.' },
-  async activateAccount(email: string, token: string, password: string): Promise<{ token: string; user: SessionUser }> { const response = await fetch('/api/auth/activate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, token, password }) }); const payload = await response.json() as { token?: string; user?: SessionUser; error?: string }; if (!response.ok || !payload.token || !payload.user) throw new Error(payload.error ?? 'Activation impossible'); return { token: payload.token, user: payload.user } },
-  async adminReports(): Promise<AdminReport[]> { const response = await fetch('/api/admin/reports', { headers: authHeaders() }); const payload = await response.json() as { data?: AdminReport[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les rapports admin'); return payload.data },
-  async updateReport(id: number, status: string, options: { rejectionReason?: string; contractSigned?: boolean } = {}): Promise<void> { const response = await fetch(`/api/admin/reports/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ status, ...options }) }); const payload = await response.json().catch(() => ({})) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? `Impossible de mettre à jour le rapport (${response.status})`) },
-  async adminWithdrawals(): Promise<AdminWithdrawal[]> { const response = await fetch('/api/admin/withdrawals', { headers: authHeaders() }); const payload = await response.json() as { data?: AdminWithdrawal[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les demandes de retrait'); return payload.data },
-  async updateWithdrawal(id: number, status: string, paymentReference?: string, rejectReason?: string, totp?: string): Promise<{ warning?: string }> { const response = await fetch(`/api/admin/withdrawals/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders(), ...(totp ? { 'x-admin-totp': totp } : {}) }, body: JSON.stringify({ status, paymentReference, rejectReason }) }); const payload = await response.json().catch(() => ({})) as { error?: string; warning?: string }; if (!response.ok) throw new Error(payload.error ?? `Impossible de mettre à jour le retrait (${response.status})`); return { warning: payload.warning } },
+  async updateCommunityPost(postId: number, input: { title: string; content: string; category: 'Discussion' | 'Question' | 'Astuce' }): Promise<Pick<CommunityPost, 'id' | 'title' | 'content' | 'category'>> { const response = await apiFetch(`/api/community/posts/${postId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(input) }); const payload = await readJsonPayload(response) as { data?: Pick<CommunityPost, 'id' | 'title' | 'content' | 'category'>; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier la publication'); return payload.data },
+  async setCommunityPostHidden(postId: number, hidden: boolean): Promise<void> { const response = await apiFetch(`/api/community/posts/${postId}/visibility`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ hidden }) }); const payload = await readJsonPayload(response) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de modifier la visibilité de la publication'); },
+  async deleteCommunityPost(postId: number): Promise<void> { const response = await apiFetch(`/api/community/posts/${postId}`, { method: 'DELETE', headers: authHeaders() }); const payload = await readJsonPayloadOrEmpty(response) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de supprimer la publication'); },
+  async createCommunityComment(postId: number, content: string, parentCommentId: number | null = null): Promise<CommunityComment> { const response = await apiFetch(`/api/community/posts/${postId}/comments`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ content, parentCommentId }) }); const payload = await readJsonPayload(response) as { data?: CommunityComment; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible d’ajouter le commentaire'); return payload.data },
+  async updateCommunityComment(commentId: number, content: string): Promise<Pick<CommunityComment, 'id' | 'content'>> { const response = await apiFetch(`/api/community/comments/${commentId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ content }) }); const payload = await readJsonPayload(response) as { data?: Pick<CommunityComment, 'id' | 'content'>; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier le commentaire'); return payload.data },
+  async setCommunityCommentHidden(commentId: number, hidden: boolean): Promise<void> { const response = await apiFetch(`/api/community/comments/${commentId}/visibility`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ hidden }) }); const payload = await readJsonPayload(response) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de modifier la visibilité du commentaire'); },
+  async deleteCommunityComment(commentId: number): Promise<void> { const response = await apiFetch(`/api/community/comments/${commentId}`, { method: 'DELETE', headers: authHeaders() }); const payload = await readJsonPayloadOrEmpty(response) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de supprimer le commentaire'); },
+  async communityChatAgents(): Promise<ChatAgent[]> { const response = await apiFetch('/api/community/chat/agents', { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: ChatAgent[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les agents'); return payload.data },
+  async communityChatConversations(): Promise<ChatConversation[]> { const response = await apiFetch('/api/community/chat/conversations', { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: ChatConversation[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les conversations'); return payload.data },
+  async startCommunityChat(agentId: number): Promise<number> { const response = await apiFetch('/api/community/chat/conversations', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ agentId }) }); const payload = await readJsonPayload(response) as { data?: { id: number }; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de démarrer la conversation'); return payload.data.id },
+  async setCommunityChatArchived(conversationId: number, archived: boolean): Promise<string | null> { const response = await apiFetch(`/api/community/chat/conversations/${conversationId}/archive`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ archived }) }); const payload = await readJsonPayload(response) as { data?: { archivedAt: string | null }; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier l’archivage'); return payload.data.archivedAt },
+  async deleteCommunityChatConversation(conversationId: number): Promise<void> { const response = await apiFetch(`/api/community/chat/conversations/${conversationId}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ scope: 'me' }) }); const payload = await readJsonPayload(response) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de supprimer la conversation'); },
+  async sendCommunityChatMedia(conversationId: number, media: File, caption: string): Promise<ChatMessage> { const form = new FormData(); form.append('media', media); form.append('caption', caption); const response = await apiFetch(`/api/community/chat/conversations/${conversationId}/messages/media`, { method: 'POST', headers: authHeaders(), body: form }); const payload = await readJsonPayload(response) as { data?: ChatMessage; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible d’envoyer le média'); return payload.data },
+  async communityChatMedia(url: string): Promise<Blob> { const response = await apiFetch(url, { headers: authHeaders() }); if (!response.ok) throw new Error('Impossible de charger le média.'); return response.blob() },
+  async deleteCommunityChatMessage(conversationId: number, messageId: number): Promise<{ deletedMessage: ChatMessage; lastMessage: ChatMessage | null; updatedAt: string; unreadCount: number }> { const response = await apiFetch(`/api/community/chat/conversations/${conversationId}/messages/${messageId}`, { method: 'DELETE', headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: { deletedMessage: ChatMessage; lastMessage: ChatMessage | null; updatedAt: string; unreadCount: number }; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de supprimer le message'); return payload.data },
+  async hideCommunityChatMessage(conversationId: number, messageId: number): Promise<{ lastMessage: ChatMessage | null; updatedAt: string; unreadCount: number }> { const response = await apiFetch(`/api/community/chat/conversations/${conversationId}/messages/${messageId}/me`, { method: 'DELETE', headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: { lastMessage: ChatMessage | null; updatedAt: string; unreadCount: number }; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de supprimer le message pour vous'); return payload.data },
+  async communityChatMessages(conversationId: number): Promise<ChatMessage[]> { const response = await apiFetch(`/api/community/chat/conversations/${conversationId}/messages`, { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: ChatMessage[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les messages'); return payload.data },
+  async markCommunityChatRead(conversationId: number): Promise<void> { const response = await apiFetch(`/api/community/chat/conversations/${conversationId}/read`, { method: 'PATCH', headers: authHeaders() }); const payload = await readJsonPayload(response) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de marquer les messages comme lus'); },
+  async setCommunityLike(postId: number, liked: boolean): Promise<{ liked: boolean; likesCount: number }> { const response = await apiFetch(`/api/community/posts/${postId}/like`, { method: liked ? 'POST' : 'DELETE', headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: { liked: boolean; likesCount: number }; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier la réaction'); return payload.data; },
+  async reportCommunityContent(input: { targetType: 'POST' | 'COMMENT'; targetId: number; reason: string }): Promise<void> { const response = await apiFetch('/api/community/reports', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(input) }); const payload = await readJsonPayload(response) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de signaler ce contenu'); },
+  async adminCommunityReports(): Promise<CommunityContentReport[]> { const response = await apiFetch('/api/admin/community/reports', { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: CommunityContentReport[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les signalements'); return payload.data },
+  async moderateCommunityReport(id: number, action: 'HIDE' | 'DISMISS'): Promise<void> { const response = await apiFetch(`/api/admin/community/reports/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action }) }); const payload = await readJsonPayload(response) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de traiter le signalement'); },
+  async adminApplications(): Promise<AdminApplication[]> { const response = await apiFetch('/api/admin/applications', { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data: AdminApplication[] }; return payload.data },
+  async updateApplication(id: number, status: string, decisionReason?: string): Promise<ApplicationDecision> { const response = await apiFetch(`/api/admin/applications/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ status, decisionReason }) }); const payload = await readJsonPayloadOrEmpty(response) as ApplicationDecision & { error?: string }; if (!response.ok) throw new Error(payload.error ?? `Erreur serveur (${response.status}) pendant le traitement de l’inscription`); return payload },
+  async resendApplicationApprovalEmail(id: number): Promise<string> { const response = await apiFetch(`/api/admin/applications/${id}/resend-approval-email`, { method: 'POST', headers: authHeaders() }); const payload = await readJsonPayloadOrEmpty(response) as { message?: string; error?: string }; if (!response.ok) throw new Error(payload.error ?? `Erreur serveur (${response.status}) pendant le renvoi de l’email`); return payload.message ?? 'Email de confirmation renvoyé.' },
+  async activateAccount(email: string, token: string, password: string): Promise<{ token: string; user: SessionUser }> { const response = await apiFetch('/api/auth/activate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, token, password }) }); const payload = await readJsonPayload(response) as { token?: string; user?: SessionUser; error?: string }; if (!response.ok || !payload.token || !payload.user) throw new Error(payload.error ?? 'Activation impossible'); return { token: payload.token, user: payload.user } },
+  async adminReports(): Promise<AdminReport[]> { const response = await apiFetch('/api/admin/reports', { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: AdminReport[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les rapports admin'); return payload.data },
+  async updateReport(id: number, status: string, options: { rejectionReason?: string; contractSigned?: boolean } = {}): Promise<void> { const response = await apiFetch(`/api/admin/reports/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ status, ...options }) }); const payload = await readJsonPayloadOrEmpty(response) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? `Impossible de mettre à jour le rapport (${response.status})`) },
+  async adminWithdrawals(): Promise<AdminWithdrawal[]> { const response = await apiFetch('/api/admin/withdrawals', { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: AdminWithdrawal[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les demandes de retrait'); return payload.data },
+  async updateWithdrawal(id: number, status: string, paymentReference?: string, rejectReason?: string, totp?: string): Promise<{ warning?: string }> { const response = await apiFetch(`/api/admin/withdrawals/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders(), ...(totp ? { 'x-admin-totp': totp } : {}) }, body: JSON.stringify({ status, paymentReference, rejectReason }) }); const payload = await readJsonPayloadOrEmpty(response) as { error?: string; warning?: string }; if (!response.ok) throw new Error(payload.error ?? `Impossible de mettre à jour le retrait (${response.status})`); return { warning: payload.warning } },
 }
 
 function authHeaders(): Record<string, string> { const token = window.localStorage.getItem('innovcom-token'); return token ? { Authorization: `Bearer ${token}` } : {} }

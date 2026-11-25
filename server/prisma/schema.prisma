@@ -48,6 +48,11 @@ enum ProductStatus {
   ARCHIVE
 }
 
+enum ProductPriceMode {
+  FIXED
+  QUOTE
+}
+
 enum MarketplaceProductStatus {
   BROUILLON
   PUBLIE
@@ -439,6 +444,14 @@ model Product {
   description    String        @db.Text
   targetAudience String        @map("target_audience") @db.Text
   salesPitch     String        @map("sales_pitch") @db.Text
+  price          BigInt?       @map("price") @db.BigInt
+  priceMode      ProductPriceMode @default(QUOTE) @map("price_mode")
+  domain         String?       @map("domain") @db.VarChar(100)
+  sector         String?       @map("sector") @db.VarChar(100)
+  category       String?       @map("category") @db.VarChar(100)
+  leadCommissionAmount      BigInt? @map("lead_commission_amount") @db.BigInt
+  saleCommissionAmount     BigInt? @map("sale_commission_amount") @db.BigInt
+  fullCycleCommissionAmount BigInt? @map("full_cycle_commission_amount") @db.BigInt
   status         ProductStatus @default(BROUILLON)
   publishedAt    DateTime?     @map("published_at")
   createdBy      Int           @map("created_by")
@@ -450,6 +463,23 @@ model Product {
 
   @@index([status])
   @@map("products")
+}
+
+model ProductCommissionRule {
+  id                  Int      @id @default(autoincrement())
+  domain              String   @db.VarChar(100)
+  sector              String   @db.VarChar(100)
+  category            String   @db.VarChar(100)
+  supplierRateBps     Int      @map("supplier_rate_bps")
+  closerRateBps       Int      @map("closer_rate_bps")
+  currency            String   @default("Ar") @db.VarChar(8)
+  isActive            Boolean  @default(true) @map("is_active")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@unique([domain, sector, category])
+  @@index([isActive])
+  @@map("product_commission_rules")
 }
 
 model ProductFile {

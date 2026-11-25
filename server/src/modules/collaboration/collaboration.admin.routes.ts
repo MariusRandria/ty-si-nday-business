@@ -1773,7 +1773,7 @@ collaborationAdminRouter.post('/deals/:dealId/signature', collaborationRateLimit
     response.status(400).json({ error: 'La date de signature ne peut pas être dans le futur.' })
     return
   }
-  const commissionConfig = validateCommissionConfig({
+  let commissionConfig = validateCommissionConfig({
     providerAmount: env.commissionProviderAmount,
     closerAmount: env.commissionCloserAmount,
     currency: env.commissionCurrency,
@@ -1789,6 +1789,17 @@ collaborationAdminRouter.post('/deals/:dealId/signature', collaborationRateLimit
           secret: true,
           clientConfirmation: true,
           closingReport: { select: { id: true, status: true } },
+          report: {
+            select: {
+              reportType: true,
+              product: {
+                select: {
+                  leadCommissionAmount: true,
+                  saleCommissionAmount: true,
+                },
+              },
+            },
+          },
         },
       })
       if (!deal || !canSignCollaborationDeal({
@@ -1805,6 +1816,18 @@ collaborationAdminRouter.post('/deals/:dealId/signature', collaborationRateLimit
         throw new CollaborationAccessError('Cette vente n’est pas attribuée à votre compte.', 404)
       }
       if (!deal.secret) throw new CollaborationAccessError('Coordonnées de prospect introuvables.', 409)
+      const product = deal.report.product
+      if (product) {
+        commissionConfig = validateCommissionConfig({
+          providerAmount: product.leadCommissionAmount === null
+            ? env.commissionProviderAmount
+            : Number(product.leadCommissionAmount),
+          closerAmount: product.saleCommissionAmount === null
+            ? env.commissionCloserAmount
+            : Number(product.saleCommissionAmount),
+          currency: env.commissionCurrency,
+        })
+      }
       const matches = await transaction.collaborationProspectSecret.findMany({
         where: {
           dealId: { not: dealId },

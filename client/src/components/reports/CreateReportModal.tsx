@@ -10,19 +10,19 @@ const REPORT_TYPES: { value: ReportType; label: string; description: string; req
     value: 'LEAD',
     label: 'Apport de contact (Lead)',
     description: 'Vous trouvez un prospect ; notre équipe négocie et conclut la vente.',
-    requirement: '50 000 Ar après signature du contrat',
+    requirement: 'Montant fournisseur fixé pour cette offre, après signature.',
   },
   {
     value: 'PROVIDED_CONTACT',
     label: 'Vente d’un contact fourni',
     description: 'Vous vendez à un contact transmis par Ty sy Nday avec votre code promo.',
-    requirement: '100 000 Ar après signature du contrat',
+    requirement: 'Montant closeur fixé pour cette offre, après signature.',
   },
   {
     value: 'FULL_CYCLE',
     label: 'Prospection + vente',
     description: 'Vous trouvez le prospect et réalisez vous-même la vente.',
-    requirement: 'Type 1 + Type 2 · après signature du contrat',
+    requirement: 'Montant fixé pour cette offre, après signature.',
   },
 ]
 
@@ -69,7 +69,27 @@ export default function CreateReportModal({ onClose, onSaved, user }: { onClose:
   }, [t])
 
   const selectedType = REPORT_TYPES.find((type) => type.value === form.reportType) ?? REPORT_TYPES[0]
-  const estimatedCommission = commissionState.status === 'ready' ? commissionState.amounts[form.reportType] : null
+  const selectedProduct = products.find((product) => product.id === form.productId)
+  function productCommissionAmount(reportType: ReportType): number | null {
+    if (!selectedProduct) return null
+    const rawAmount = reportType === 'LEAD'
+      ? selectedProduct.leadCommissionAmount
+      : reportType === 'PROVIDED_CONTACT'
+        ? selectedProduct.saleCommissionAmount
+        : selectedProduct.fullCycleCommissionAmount
+    if (rawAmount === null) return null
+    const amount = Number(rawAmount)
+    return Number.isSafeInteger(amount) && amount >= 0 ? amount : null
+  }
+  function commissionForType(reportType: ReportType): number | null {
+    return productCommissionAmount(reportType)
+      ?? (commissionState.status === 'ready' ? commissionState.amounts[reportType] : null)
+  }
+  const estimatedCommission = commissionForType(form.reportType)
+  const hasProductCommissionSchedule = Boolean(selectedProduct
+    && selectedProduct.leadCommissionAmount !== null
+    && selectedProduct.saleCommissionAmount !== null
+    && selectedProduct.fullCycleCommissionAmount !== null)
   const promoCode = `TSN-${String(user.id).padStart(6, '0')}`
 
   function update(field: keyof NewReportInput, value: string | number | null) {
@@ -134,14 +154,14 @@ export default function CreateReportModal({ onClose, onSaved, user }: { onClose:
                 />
                 <span className="report-nature-title">{t(type.label)}</span>
                 <span className="report-nature-description">{t(type.description)}</span>
-                <strong className="report-nature-amount">{commissionState.status !== 'ready' ? t('Montant indisponible') : `${commissionState.amounts[type.value].toLocaleString(language === 'en' ? 'en-US' : 'fr-FR')} Ar`}</strong>
+                <strong className="report-nature-amount">{commissionForType(type.value) === null ? t('Montant indisponible') : `${commissionForType(type.value)!.toLocaleString(language === 'en' ? 'en-US' : 'fr-FR')} Ar`}</strong>
                 <small className="report-nature-description">{t(type.requirement)}</small>
               </label>
             ))}
           </div>
-          {commissionState.status === 'error' && <p className="form-error" role="alert">{t(commissionState.error)}. {t('Le montant sera recalculé par le serveur à la validation.')}</p>}
-          {commissionState.status === 'ready' && commissionState.error && <p className="form-error" role="alert">{t('Actualisation des commissions impossible :')} {t(commissionState.error)}. {t('Les derniers montants chargés restent affichés.')}</p>}
-          <p className="commission-note">{t('La commission sera créditée au portefeuille après confirmation de la signature et validation admin.')}</p>
+          {!hasProductCommissionSchedule && commissionState.status === 'error' && <p className="form-error" role="alert">{t(commissionState.error)}. {t('Le montant sera recalculé par le serveur à la validation.')}</p>}
+          {!hasProductCommissionSchedule && commissionState.status === 'ready' && commissionState.error && <p className="form-error" role="alert">{t('Actualisation des commissions impossible :')} {t(commissionState.error)}. {t('Les derniers montants chargés restent affichés.')}</p>}
+          <p className="commission-note">{t('Le montant dépend de l’offre choisie et sera crédité après signature du contrat et validation par l’administration.')}</p>
           {form.reportType !== 'LEAD' && <div className="report-promo-code"><span>{t('Votre code promo à utiliser sur la vente')}</span><strong>{promoCode}</strong></div>}
         </fieldset>
 
@@ -161,6 +181,9 @@ export default function CreateReportModal({ onClose, onSaved, user }: { onClose:
               <option value="CUSTOM">{t('Prestation sur mesure')}</option>
             </select>
           </label>
+          {selectedProduct && <p className="commission-note">{t('Prix de l’offre')} : {selectedProduct.priceMode === 'FIXED' && selectedProduct.price !== null
+            ? `${Number(selectedProduct.price).toLocaleString(language === 'en' ? 'en-US' : 'fr-FR')} Ar`
+            : t('Sur devis')}</p>}
           {form.productId === null && <label>{t('Décrivez la prestation sur mesure')} *
             <textarea required minLength={5} maxLength={2000} value={form.customServiceDescription ?? ''} onChange={(event) => update('customServiceDescription', event.target.value)} placeholder={t('Ex. développement d’une application métier adaptée aux besoins du client')} />
           </label>}

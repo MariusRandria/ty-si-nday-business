@@ -9,6 +9,7 @@ import { decryptReportPii } from '../collaboration/report-pii.js';
 import { writeCollaborationAudit } from '../collaboration/collaboration.audit.js';
 import type { AuthRequest } from '../auth/auth.middleware.js';
 import { notifyUser } from '../notifications/notifications.service.js';
+import { commissionAmountForReportType, safeCommissionNumber } from '../products/product-commission.js';
 
 const ACTIVATION_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -332,7 +333,18 @@ export async function updateReport(request: AuthRequest, response: Response) {
     return;
   }
 
-  const currentReport = await prisma.report.findUnique({ where: { id } });
+  const currentReport = await prisma.report.findUnique({
+    where: { id },
+    include: {
+      product: {
+        select: {
+          leadCommissionAmount: true,
+          saleCommissionAmount: true,
+          fullCycleCommissionAmount: true,
+        },
+      },
+    },
+  });
   if (!currentReport) { response.status(404).json({ error: 'Rapport introuvable' }); return; }
 
   if (status === 'VALIDE' && contractSigned !== true && !currentReport.contractSigned) {
@@ -393,11 +405,16 @@ export async function updateReport(request: AuthRequest, response: Response) {
       response.status(500).json({ error: 'Un montant de commission configuré est invalide.' });
       return;
     }
-    commissionAmount = currentReport.reportType === 'LEAD'
-      ? leadAmount
-      : currentReport.reportType === 'PROVIDED_CONTACT'
-        ? saleAmount
-        : leadAmount + saleAmount;
+    const productCommission = currentReport.product
+      ? commissionAmountForReportType(currentReport.reportType, currentReport.product)
+      : null;
+    commissionAmount = productCommission !== null
+      ? safeCommissionNumber(productCommission)
+      : currentReport.reportType === 'LEAD'
+        ? leadAmount
+        : currentReport.reportType === 'PROVIDED_CONTACT'
+          ? saleAmount
+          : leadAmount + saleAmount;
     if (!Number.isSafeInteger(commissionAmount)) {
       response.status(500).json({ error: 'Le montant de commission calculé dépasse la limite autorisée.' });
       return;

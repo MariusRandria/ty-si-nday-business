@@ -44,7 +44,7 @@ export function DashboardPage({ reports, user, onNewReport, onViewReports }: { r
       <Metric label={t('Taux de validation')} value={stats ? String(stats.validationRate) : '—'} suffix="%" note={t('Sur les rapports examinés')} trend />
     </section>
     <section className="agent-commission-section agent-dashboard-commissions">
-      <div className="panel-heading"><div><span className="section-kicker">{t('BARÈME EN VIGUEUR')}</span><h2>{t('Commissions configurées par l’administration')}</h2></div></div>
+      <div className="panel-heading"><div><span className="section-kicker">{t('BARÈME DE SECOURS')}</span><h2>{t('Commissions des prestations sur mesure')}</h2><p>{t('Les offres du catalogue affichent leurs propres montants dans le formulaire de rapport.')}</p></div></div>
       {commissionState.status === 'error' && <p className="settings-error" role="alert">{t(commissionState.error)}</p>}
       {commissionState.status === 'ready' && commissionState.error && <p className="settings-error" role="alert">{t('Actualisation impossible :')} {t(commissionState.error)}. {t('Les derniers montants chargés restent affichés.')}</p>}
       <div className="agent-commission-grid">

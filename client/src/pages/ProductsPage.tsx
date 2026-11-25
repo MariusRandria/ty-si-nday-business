@@ -1,102 +1,318 @@
 import { useEffect, useMemo, useState } from 'react'
-import { PackageOpen } from 'lucide-react'
+import { ArrowRight, ChevronDown, PackageOpen, Search, SlidersHorizontal, UsersRound, X } from 'lucide-react'
 import api, { type Product } from '../api/client'
+import { Modal } from '../components/ui/Modal'
 import { useI18n } from '../i18n'
 import './ProductsPage.css'
 
-function ProductCard({ product, tone, onOpen }: { product: Product; tone: string; onOpen: () => void }) {
+function formatAmount(amount: string | null, language: string, unavailableLabel: string) {
+  if (amount === null) return unavailableLabel
+  const locale = language === 'en' ? 'en-US' : 'fr-FR'
+  return `${new Intl.NumberFormat(locale).format(BigInt(amount))} Ar`
+}
+
+function normalizeSearch(value: string, locale: string) {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase(locale)
+}
+
+function getProductOptions(products: Product[], field: 'category' | 'domain' | 'sector', locale: string) {
+  const values = new Set<string>()
+  for (const product of products) {
+    const value = product[field]?.trim()
+    if (value) values.add(value)
+  }
+  return [...values].sort((left, right) => left.localeCompare(right, locale))
+}
+
+type PriceModeFilter = '' | Product['priceMode']
+type CommissionFilter = '' | 'LEAD' | 'SALE' | 'FULL_CYCLE'
+
+function getPriceModeFilter(value: string): PriceModeFilter {
+  return value === 'FIXED' || value === 'QUOTE' ? value : ''
+}
+
+function getCommissionFilter(value: string): CommissionFilter {
+  return value === 'LEAD' || value === 'SALE' || value === 'FULL_CYCLE' ? value : ''
+}
+
+function ProductCard({ product, language, onOpen }: { product: Product; language: string; onOpen: () => void }) {
   const { t } = useI18n()
+  const price = product.priceMode === 'FIXED'
+    ? formatAmount(product.price, language, t('À confirmer'))
+    : t('Sur devis')
 
   return (
-    <article className={`product-card ${tone}`}>
-      <div className="product-art"><span>◈</span></div>
-      <div className="product-body">
-        <span className="product-tag">{t(product.id === 1 ? 'SOLUTION PHARE' : product.id === 2 ? 'NOUVEAU' : 'EXPERTISE')}</span>
+    <article className="product-card agent-product-card">
+      <div className="agent-product-card-banner">
+        <span className="agent-product-card-icon"><PackageOpen size={22} aria-hidden="true" /></span>
+        <div className="agent-product-card-tags">
+          {product.domain && <span>{product.domain}</span>}
+          {product.sector && <span>{product.sector}</span>}
+          {product.category && <span>{product.category}</span>}
+        </div>
+        <span className={`agent-product-price-badge ${product.priceMode === 'QUOTE' ? 'is-quote' : ''}`}>
+          {product.priceMode === 'FIXED' ? t('Prix fixe') : t('Sur devis')}
+        </span>
+      </div>
+      <div className="product-body agent-product-card-body">
         <h2>{product.title}</h2>
-        <p>{product.description}</p>
-        <button type="button" className="text-button" onClick={onOpen}>{t('Voir le produit')} <span>→</span></button>
+        <p className="agent-product-card-description">{product.description}</p>
+        <div className="agent-product-audience">
+          <UsersRound size={17} aria-hidden="true" />
+          <div><small>{t('Client idéal')}</small><strong>{product.targetAudience}</strong></div>
+        </div>
+        <div className="agent-product-card-price">
+          <span>{t('Prix client')}</span>
+          <strong>{price}</strong>
+        </div>
+        <div className="agent-product-card-commissions">
+          <div className="agent-product-card-commission-heading"><strong>{t('Vos commissions')}</strong><span>{t('en ariary')}</span></div>
+          <ul>
+            <li><span>{t('Lead')}</span><strong>{formatAmount(product.leadCommissionAmount, language, '—')}</strong></li>
+            <li><span>{t('Vente')}</span><strong>{formatAmount(product.saleCommissionAmount, language, '—')}</strong></li>
+            <li><span>{t('Cycle complet')}</span><strong>{formatAmount(product.fullCycleCommissionAmount, language, '—')}</strong></li>
+          </ul>
+        </div>
+        <button type="button" className="agent-product-card-action" onClick={onOpen}>
+          {t('Découvrir la fiche commerciale')} <ArrowRight size={16} aria-hidden="true" />
+        </button>
       </div>
     </article>
   )
 }
 
 export default function ProductsPage() {
-  const { t } = useI18n()
+  const { language, t } = useI18n()
   const [products, setProducts] = useState<Product[]>([])
   const [query, setQuery] = useState('')
+  const [selectedCategory, setSelectedCategory] = useState('')
+  const [selectedDomain, setSelectedDomain] = useState('')
+  const [selectedSector, setSelectedSector] = useState('')
+  const [selectedPriceMode, setSelectedPriceMode] = useState<PriceModeFilter>('')
+  const [selectedCommission, setSelectedCommission] = useState<CommissionFilter>('')
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
   const [selected, setSelected] = useState<Product | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [retryCount, setRetryCount] = useState(0)
+  const locale = language === 'en' ? 'en-US' : 'fr-FR'
 
   useEffect(() => {
-    api.products().then((items) => {
-      if (items.length) setProducts(items)
-    }).catch(() => undefined)
-  }, [])
+    let active = true
+    api.products()
+      .then((items) => {
+        if (active) {
+          setProducts(items)
+          setLoadError('')
+        }
+      })
+      .catch((caught: unknown) => {
+        if (active) setLoadError(caught instanceof Error ? caught.message : t('Impossible de charger le catalogue.'))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [retryCount, t])
 
-  const filtered = useMemo(
-    () => products.filter((product) => product.title.toLowerCase().includes(query.toLowerCase())),
-    [products, query],
-  )
+  const categories = useMemo(() => getProductOptions(products, 'category', locale), [products, locale])
+  const domains = useMemo(() => getProductOptions(products, 'domain', locale), [products, locale])
+  const sectors = useMemo(() => getProductOptions(products, 'sector', locale), [products, locale])
+  const filtered = useMemo(() => {
+    const searchTerms = normalizeSearch(query.trim(), locale).split(/\s+/).filter(Boolean)
+    return products.filter((product) => {
+      const matchesCategory = !selectedCategory || product.category?.trim() === selectedCategory
+      const matchesDomain = !selectedDomain || product.domain?.trim() === selectedDomain
+      const matchesSector = !selectedSector || product.sector?.trim() === selectedSector
+      const matchesPriceMode = !selectedPriceMode || product.priceMode === selectedPriceMode
+      const commissionAmount = selectedCommission === 'LEAD'
+        ? product.leadCommissionAmount
+        : selectedCommission === 'SALE'
+          ? product.saleCommissionAmount
+          : selectedCommission === 'FULL_CYCLE'
+            ? product.fullCycleCommissionAmount
+            : null
+      const matchesCommission = !selectedCommission || commissionAmount !== null
+      const searchableFields = [
+        product.title,
+        product.description,
+        product.domain,
+        product.sector,
+        product.category,
+        product.targetAudience,
+        product.salesPitch,
+        product.price,
+        product.leadCommissionAmount,
+        product.saleCommissionAmount,
+        product.fullCycleCommissionAmount,
+        product.leadCommissionAmount !== null ? t('Lead') : null,
+        product.saleCommissionAmount !== null ? t('Vente') : null,
+        product.fullCycleCommissionAmount !== null ? t('Prospection + vente') : null,
+        product.priceMode === 'FIXED' ? t('Prix fixe') : t('Sur devis'),
+      ]
+      const searchableValues = searchableFields
+        .filter((value): value is string => Boolean(value))
+        .map((value) => normalizeSearch(value, locale))
+      const matchesSearch = searchTerms.every((term) => searchableValues.some((value) => value.includes(term)))
+      return matchesCategory && matchesDomain && matchesSector && matchesPriceMode && matchesCommission && matchesSearch
+    })
+  }, [products, query, selectedCategory, selectedDomain, selectedSector, selectedPriceMode, selectedCommission, locale, t])
+
+  const clearFilters = () => {
+    setQuery('')
+    setSelectedCategory('')
+    setSelectedDomain('')
+    setSelectedSector('')
+    setSelectedPriceMode('')
+    setSelectedCommission('')
+  }
+  const activeFilterCount = [selectedCategory, selectedDomain, selectedSector, selectedPriceMode, selectedCommission].filter(Boolean).length
+  const hasActiveFilters = activeFilterCount > 0 || Boolean(query.trim())
+  const retryLoading = () => {
+    setLoading(true)
+    setLoadError('')
+    setRetryCount((current) => current + 1)
+  }
 
   return (
-    <>
-      <section className="page-heading">
-        <div>
-          <p className="eyebrow">{t('RESSOURCES COMMERCIALES')}</p>
-          <h1>{t('Catalogue produits')}</h1>
-          <p className="intro">{t('Les solutions à découvrir et à faire connaître.')}</p>
+    <div className="agent-products-page">
+      <section className="agent-products-hero">
+        <div className="agent-products-hero-copy">
+          <p className="eyebrow">{t('VOTRE CATALOGUE COMMERCIAL')}</p>
+          <h1>{t('Des offres claires, faciles à présenter')}</h1>
+          <p>{t('Comprenez chaque solution en quelques secondes : clients concernés, prix et rémunération.')}</p>
         </div>
-        <input
-          className="catalog-search"
-          aria-label={t('Rechercher')}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={`⌕ ${t('Rechercher')}`}
-        />
+        <div className="agent-products-total">
+          <span><PackageOpen size={20} aria-hidden="true" /></span>
+          <div><strong>{loading || loadError ? '—' : products.length}</strong><small>{loadError ? t('Catalogue indisponible') : products.length === 1 ? t('offre disponible') : t('offres disponibles')}</small></div>
+        </div>
       </section>
-      <div className="product-grid">
-        {filtered.map((product, index) => (
-          <ProductCard
-            key={product.id}
-            product={product}
-            tone={['coral', 'blue-card', 'green-card'][index % 3]}
-            onOpen={() => setSelected(product)}
-          />
-        ))}
-      </div>
-      {selected && (
-        <div className="modal-backdrop product-detail-backdrop" onClick={() => setSelected(null)}>
-          <section
-            className="modal product-detail"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="product-detail-title"
-            onClick={(event) => event.stopPropagation()}
+
+      <section className="agent-products-toolbar" aria-label={t('Recherche dans le catalogue')}>
+        <div className="agent-products-search-group">
+          <div className="agent-products-search-heading">
+            <label htmlFor="agent-product-search">{t('Rechercher une offre')}</label>
+            <span aria-live="polite" aria-atomic="true">{loading ? '…' : `${filtered.length} ${t(filtered.length === 1 ? 'offre affichée' : 'offres affichées')}`}</span>
+          </div>
+          <div className="agent-products-search">
+            <Search size={18} aria-hidden="true" />
+            <input
+              id="agent-product-search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t('Rechercher une offre, un secteur ou un besoin...')}
+            />
+            {query && <button type="button" className="agent-products-search-clear" aria-label={t('Effacer la recherche')} onClick={() => setQuery('')}><X size={15} aria-hidden="true" /></button>}
+          </div>
+          <p className="agent-products-search-help">{t('Recherche dans les domaines, besoins clients, arguments, prix et commissions.')}</p>
+        </div>
+        {categories.length > 0 && <div className="agent-product-categories" role="group" aria-label={t('Filtrer par catégorie')}>
+          <button type="button" className={!selectedCategory ? 'is-active' : ''} aria-pressed={!selectedCategory} onClick={() => setSelectedCategory('')}>{t('Toutes')}</button>
+          {categories.map((category) => <button key={category} type="button" className={selectedCategory === category ? 'is-active' : ''} aria-pressed={selectedCategory === category} onClick={() => setSelectedCategory(category)}>{category}</button>)}
+        </div>}
+        <div className="agent-products-filter-actions">
+          <button
+            type="button"
+            className={`agent-products-filter-toggle ${showAdvancedFilters ? 'is-open' : ''}`}
+            aria-expanded={showAdvancedFilters}
+            aria-controls="agent-products-advanced-filters"
+            onClick={() => setShowAdvancedFilters((open) => !open)}
           >
-            <button type="button" className="modal-close" aria-label={t('Fermer')} onClick={() => setSelected(null)}>×</button>
-            <div className="product-detail-heading">
-              <span className="product-detail-icon" aria-hidden="true"><PackageOpen size={22} /></span>
-              <div>
-                <p className="eyebrow">{t('FICHE PRODUIT')}</p>
-                <h2 id="product-detail-title">{selected.title}</h2>
-              </div>
+            <SlidersHorizontal size={16} aria-hidden="true" />
+            {t('Filtres détaillés')}
+            {activeFilterCount > 0 && <span className="agent-products-filter-count">{activeFilterCount}</span>}
+            <ChevronDown size={15} aria-hidden="true" className="agent-products-filter-chevron" />
+          </button>
+          {hasActiveFilters && <button type="button" className="agent-products-clear-filters" onClick={clearFilters}>{t('Effacer les filtres')}</button>}
+        </div>
+        <div id="agent-products-advanced-filters" className="agent-products-filter-panel" hidden={!showAdvancedFilters}>
+          <label className="agent-product-filter-field">
+            <span>{t('Domaine')}</span>
+            <select value={selectedDomain} onChange={(event) => setSelectedDomain(event.target.value)}>
+              <option value="">{t('Tous les domaines')}</option>
+              {domains.map((domain) => <option key={domain} value={domain}>{domain}</option>)}
+            </select>
+          </label>
+          <label className="agent-product-filter-field">
+            <span>{t('Secteur')}</span>
+            <select value={selectedSector} onChange={(event) => setSelectedSector(event.target.value)}>
+              <option value="">{t('Tous les secteurs')}</option>
+              {sectors.map((sector) => <option key={sector} value={sector}>{sector}</option>)}
+            </select>
+          </label>
+          <label className="agent-product-filter-field">
+            <span>{t('Mode de prix')}</span>
+            <select value={selectedPriceMode} onChange={(event) => setSelectedPriceMode(getPriceModeFilter(event.target.value))}>
+              <option value="">{t('Tous les modes de prix')}</option>
+              <option value="FIXED">{t('Prix fixe')}</option>
+              <option value="QUOTE">{t('Sur devis')}</option>
+            </select>
+          </label>
+          <label className="agent-product-filter-field">
+            <span>{t('Type de commission')}</span>
+            <select value={selectedCommission} onChange={(event) => setSelectedCommission(getCommissionFilter(event.target.value))}>
+              <option value="">{t('Tous les types')}</option>
+              <option value="LEAD">{t('Lead')}</option>
+              <option value="SALE">{t('Vente')}</option>
+              <option value="FULL_CYCLE">{t('Prospection + vente')}</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      {loading ? <div className="agent-products-state"><span className="ui-spinner" aria-hidden="true" /><p>{t('Chargement du catalogue...')}</p></div>
+        : loadError ? <div className="agent-products-state is-error" role="alert"><PackageOpen size={24} aria-hidden="true" /><p>{loadError}</p><button type="button" className="outline-button" onClick={retryLoading}>{t('Réessayer')}</button></div>
+          : products.length === 0 ? <div className="agent-products-state"><PackageOpen size={28} aria-hidden="true" /><h2>{t('Aucune offre n’est encore disponible.')}</h2><p>{t('Les nouvelles offres publiées par l’administration apparaîtront ici.')}</p></div>
+            : filtered.length === 0 ? <div className="agent-products-state"><Search size={26} aria-hidden="true" /><h2>{t('Aucun résultat pour cette recherche.')}</h2><p>{t('Essayez de modifier votre recherche ou vos filtres.')}</p><button type="button" className="outline-button" onClick={clearFilters}>{t('Effacer les filtres')}</button></div>
+              : <div className="product-grid agent-product-grid">
+                {filtered.map((product) => <ProductCard key={product.id} product={product} language={language} onOpen={() => setSelected(product)} />)}
+              </div>}
+
+      <Modal
+        open={selected !== null}
+        title={selected?.title ?? ''}
+        onClose={() => setSelected(null)}
+        className="agent-product-details-modal"
+        footer={<div className="agent-product-detail-footer"><p>{t('Les commissions sont fixées pour chaque offre.')}</p><button type="button" className="primary-button" onClick={() => setSelected(null)}>{t('J’ai compris')}</button></div>}
+      >
+        {selected && <div className="agent-product-detail-content">
+          <div className="agent-product-detail-intro">
+            <p className="eyebrow">{t('FICHE COMMERCIALE')}</p>
+            <div className="agent-product-detail-tags">
+              {selected.domain && <span>{selected.domain}</span>}
+              {selected.sector && <span>{selected.sector}</span>}
+              {selected.category && <span>{selected.category}</span>}
             </div>
-            <p className="modal-intro">{selected.description}</p>
-            <div className="product-detail-sections">
-              <section className="product-detail-section">
-                <h3>{t('Pour qui ?')}</h3>
-                <p>{selected.targetAudience}</p>
-              </section>
-              <section className="product-detail-section">
-                <h3>{t('Argumentaire')}</h3>
-                <p>{selected.salesPitch}</p>
-              </section>
-            </div>
-            <div className="product-detail-actions">
-              <button type="button" className="primary-button" onClick={() => setSelected(null)}>{t('J’ai compris')}</button>
+            <p>{selected.description}</p>
+          </div>
+
+          <section className="agent-product-detail-price">
+            <div><small>{t('Prix client')}</small><strong>{selected.priceMode === 'FIXED'
+              ? formatAmount(selected.price, language, t('À confirmer'))
+              : t('Sur devis')}</strong></div>
+            <p>{selected.priceMode === 'FIXED' ? t('Prix affiché au client') : t('Le prix sera déterminé après étude du besoin.')}</p>
+          </section>
+
+          <section className="agent-product-detail-section">
+            <div className="agent-product-detail-section-heading"><span>01</span><div><h3>{t('Client idéal')}</h3><p>{t('À qui proposer cette offre')}</p></div></div>
+            <p>{selected.targetAudience || t('À préciser')}</p>
+          </section>
+
+          <section className="agent-product-detail-pitch">
+            <div className="agent-product-detail-section-heading"><span>02</span><div><h3>{t('Comment présenter la solution')}</h3><p>{t('Piste de présentation proposée par l’entreprise.')}</p></div></div>
+            <p>{selected.salesPitch || t('Aucun argumentaire n’a été renseigné.')}</p>
+          </section>
+
+          <section className="agent-product-detail-commissions">
+            <div className="agent-product-detail-section-heading"><span>03</span><div><h3>{t('Votre rémunération')}</h3><p>{t('Le montant dépend du parcours réalisé.')}</p></div></div>
+            <div className="agent-product-detail-commission-grid">
+              <article><small>{t('Lead')}</small><strong>{formatAmount(selected.leadCommissionAmount, language, t('À confirmer'))}</strong><span>{t('Fournisseur du prospect')}</span></article>
+              <article><small>{t('Vente')}</small><strong>{formatAmount(selected.saleCommissionAmount, language, t('À confirmer'))}</strong><span>{t('Agent closeur')}</span></article>
+              <article><small>{t('Prospection + vente')}</small><strong>{formatAmount(selected.fullCycleCommissionAmount, language, t('À confirmer'))}</strong><span>{t('Agent réalisant tout le cycle')}</span></article>
             </div>
           </section>
-        </div>
-      )}
-    </>
+        </div>}
+      </Modal>
+    </div>
   )
 }

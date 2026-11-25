@@ -3,6 +3,9 @@
   --color-primary-violet: #7553e8;
   --color-primary-blue: #5368e8;
   --gradient-brand: linear-gradient(135deg, #9656e8 0%, #7057e8 52%, #5368e8 100%);
+  --gradient-page-hero:
+    radial-gradient(circle at 82% 34%, rgba(198, 117, 255, .28), transparent 25%),
+    linear-gradient(115deg, #282452 0%, #333b83 55%, #4659a8 100%);
   --color-text-dark: #20233a;
   --color-text-muted: #788096;
   --color-bg: #ffffff;
@@ -39,6 +42,9 @@
 }
 
 .app-shell.theme-dark {
+  --gradient-page-hero:
+    radial-gradient(circle at 82% 34%, rgba(174, 105, 255, .24), transparent 25%),
+    linear-gradient(115deg, #1d1b32 0%, #242b55 56%, #303d70 100%);
   --color-text-dark: #f0effa;
   --color-text-muted: #a4a8bd;
   --color-bg: #191a28;
@@ -1411,9 +1417,7 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
 
 .app-shell .community-hero {
   border-color: color-mix(in srgb, var(--color-primary-violet) 22%, transparent);
-  background:
-    radial-gradient(circle at 82% 34%, rgba(198, 117, 255, .28), transparent 25%),
-    linear-gradient(115deg, #282452 0%, #333b83 55%, #4659a8 100%);
+  background: var(--gradient-page-hero);
   box-shadow: 0 18px 42px rgba(48, 47, 105, .16);
 }
 
@@ -1543,9 +1547,7 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
 
 .app-shell.theme-dark .community-hero {
   border-color: rgba(180, 161, 255, .28);
-  background:
-    radial-gradient(circle at 82% 34%, rgba(174, 105, 255, .24), transparent 25%),
-    linear-gradient(115deg, #1d1b32 0%, #242b55 56%, #303d70 100%);
+  background: var(--gradient-page-hero);
   box-shadow: 0 18px 42px rgba(0, 0, 0, .3);
 }
 
@@ -1702,16 +1704,20 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
 }
 
 @media (max-width: 700px) {
-  .app-shell .community-hero {
-    background:
+  .app-shell {
+    --gradient-page-hero:
       radial-gradient(circle at 85% 32%, rgba(198, 117, 255, .3), transparent 28%),
       linear-gradient(145deg, #282452 0%, #333b83 58%, #4659a8 100%);
   }
 
-  .app-shell.theme-dark .community-hero {
-    background:
+  .app-shell.theme-dark {
+    --gradient-page-hero:
       radial-gradient(circle at 85% 32%, rgba(174, 105, 255, .25), transparent 28%),
       linear-gradient(145deg, #1d1b32 0%, #242b55 58%, #303d70 100%);
+  }
+
+  .app-shell .community-hero {
+    background: var(--gradient-page-hero);
   }
 
   .app-shell .community-toolbar {

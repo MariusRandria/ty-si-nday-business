@@ -48,7 +48,7 @@ Les contrôleurs ne calculent pas de solde et ne changent pas directement les st
 | Authentification | Connexion, activation, reset, refresh, rôles | `users`, `activation_tokens`, `refresh_tokens` |
 | Candidatures | Réception publique et décision admin | `applications` |
 | Profils | Identité agent, CIN et mobile money | `agent_profiles` |
-| Catalogue | Produits et fichiers publiés | `products`, `product_files` |
+| Catalogue | Services/produits, prix fixe ou sur devis, rémunérations par type de rapport | `products`, `product_files` |
 | Prospection | Création, soumission, revue et historique | `reports`, `report_attachments`, `report_status_history` |
 | Finance | Gains immuables, retraits bloqués et paiement | `transactions`, `withdrawals`, `settings` |
 | Communauté | Catégories, publications, commentaires, likes, signalements | `post_categories`, `posts`, `comments`, `post_likes`, `content_reports` |
@@ -61,8 +61,10 @@ Les contrôleurs ne calculent pas de solde et ne changent pas directement les st
 
 1. Le service charge le rapport et verrouille la ligne agent avec `SELECT ... FOR UPDATE`.
 2. Il vérifie que le rapport est dans un état autorisant `VALIDE`.
-3. Il lit le montant courant dans `settings`.
+3. Il prend le montant Lead, Vente ou Prospection + vente configuré sur le produit; les anciens produits et prestations sur mesure utilisent le barème de secours dans `settings`.
 4. Il change le statut, crée l'entrée `report_status_history` et crée une transaction `GAIN_RAPPORT` positive.
+
+Les trois montants sont fixés individuellement par l'administration pour chaque offre. En collaboration, le montant Lead rémunère le fournisseur et le montant Vente rémunère le closeur après signature; le type Prospection + vente rémunère l'agent qui réalise seul tout le cycle. Le prix commercial peut être fixe ou sur devis et n'entre pas dans le calcul de ces commissions. Les montants sélectionnés sont figés sur le rapport à sa validation et dans l'événement de signature collaboratif.
 5. L'unicité de `transactions.report_id` empêche un second gain pour le même rapport.
 6. L'action admin est ajoutée dans `audit_logs` et une notification est créée.
 

@@ -12,6 +12,7 @@ import {
 import { writeCollaborationAudit } from '../collaboration/collaboration.audit.js';
 import { notifyAdmins } from '../notifications/notifications.service.js';
 import { reportSchema, type ReportStatus } from './report.schema.js';
+import { commissionAmountForReportType, safeCommissionNumber } from '../products/product-commission.js';
 
 export async function listReports(request: AuthRequest, response: Response) {
   if (!request.user || !['AGENT', 'ADMIN', 'SUPER_ADMIN'].includes(request.user.role)) {
@@ -38,7 +39,16 @@ export async function listReports(request: AuthRequest, response: Response) {
       },
       orderBy: { createdAt: 'desc' },
       include: {
-        product: { select: { title: true } },
+        product: {
+          select: {
+            title: true,
+            price: true,
+            priceMode: true,
+            leadCommissionAmount: true,
+            saleCommissionAmount: true,
+            fullCycleCommissionAmount: true,
+          },
+        },
         gainTransaction: { select: { amount: true } },
         statusHistory: {
           orderBy: { createdAt: 'desc' },
@@ -57,17 +67,33 @@ export async function listReports(request: AuthRequest, response: Response) {
       response.status(500).json({ error: 'Un montant de commission configuré est invalide.' });
       return;
     }
-    response.json({ data: reports.map(({ gainTransaction, ...report }) => ({
-      ...decryptReportPii(report),
-      commissionAmount: report.status === 'REJETE' ? null
+    response.json({ data: reports.map(({ gainTransaction, ...report }) => {
+      const productCommission = report.product
+        ? commissionAmountForReportType(report.reportType, report.product)
+        : null;
+      const fallbackAmount = report.reportType === 'LEAD' ? leadAmount
+        : report.reportType === 'PROVIDED_CONTACT' ? saleAmount
+          : leadAmount + saleAmount;
+      const commissionAmount = report.status === 'REJETE' ? null
         : report.commissionAmount !== null
           ? Number(report.commissionAmount)
           : gainTransaction ? Number(gainTransaction.amount)
-            : report.reportType === 'LEAD' ? leadAmount
-              : report.reportType === 'PROVIDED_CONTACT' ? saleAmount
-                : leadAmount + saleAmount,
-      commissionEstimated: report.status !== 'REJETE' && report.commissionAmount === null && !gainTransaction,
-    })) });
+            : productCommission !== null
+              ? safeCommissionNumber(productCommission)
+              : fallbackAmount;
+      return {
+        ...decryptReportPii(report),
+        product: report.product ? {
+          ...report.product,
+          price: report.product.price?.toString() ?? null,
+          leadCommissionAmount: report.product.leadCommissionAmount?.toString() ?? null,
+          saleCommissionAmount: report.product.saleCommissionAmount?.toString() ?? null,
+          fullCycleCommissionAmount: report.product.fullCycleCommissionAmount?.toString() ?? null,
+        } : null,
+        commissionAmount,
+        commissionEstimated: report.status !== 'REJETE' && report.commissionAmount === null && !gainTransaction,
+      };
+    }) });
   } catch (error) {
     console.error('Failed to list reports:', error);
     response.status(500).json({ error: 'Impossible de charger les rapports' });
