@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { ArrowLeft, CircleOff } from 'lucide-react'
 import { confirmAction } from '../utils/confirmation'
 import { useI18n } from '../i18n'
-import api, { ApiRequestError, type CollaborationLostReason } from '../api/client'
+import api, { API_ERROR_MESSAGE, ApiRequestError, type CollaborationLostReason } from '../api/client'
 import '../components/collaboration/collaboration.css'
 import '../components/ui/ui.css'
 
@@ -19,12 +19,12 @@ const reasons: { value: CollaborationLostReason; label: string }[] = [
 type Props = { dealId: number; onBack: () => void; onComplete: () => void }
 
 function messageFor(error: unknown): string {
-  if (!(error instanceof ApiRequestError)) return 'Connexion indisponible. Vérifiez le réseau puis réessayez.'
+  if (!(error instanceof ApiRequestError)) return API_ERROR_MESSAGE
   if (error.status === 401) return 'Votre session a expiré. Reconnectez-vous pour continuer.'
   if (error.status === 403 || error.status === 404) return 'Cet accès n’est plus actif ou ne permet pas cette action.'
   if (error.status === 409) return error.message || 'Le statut de ce dossier a changé. Actualisez-le avant de continuer.'
   if (error.status === 429) return 'Trop de tentatives. Patientez avant de réessayer.'
-  return 'Impossible de déclarer ce prospect perdu pour le moment.'
+  return error.message || 'Impossible de déclarer ce prospect perdu pour le moment.'
 }
 
 export default function CollaborationLostPage({ dealId, onBack, onComplete }: Props) {

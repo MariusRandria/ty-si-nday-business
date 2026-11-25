@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, FileUp, RefreshCw, Send } from 'lucide-react'
 import api, {
+  API_ERROR_MESSAGE,
   ApiRequestError,
   type CollaborationClosingDraft,
   type CollaborationClosingReport,
@@ -28,7 +29,7 @@ type Props = {
 }
 
 function friendlyError(error: unknown, fallback: string): string {
-  if (!(error instanceof ApiRequestError)) return 'Connexion indisponible. Vérifiez le réseau puis réessayez.'
+  if (!(error instanceof ApiRequestError)) return API_ERROR_MESSAGE
   if (error.status === 401) return 'Votre session a expiré. Reconnectez-vous pour continuer.'
   if (error.status === 403 || error.status === 404) return 'Cet accès n’est plus actif ou ne permet pas cette action.'
   if (error.status === 409) return error.message || 'Ce rapport a déjà été soumis et ne peut plus être modifié.'

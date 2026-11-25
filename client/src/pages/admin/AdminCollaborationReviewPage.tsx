@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { AlertTriangle, ArrowLeft, CheckCircle2, CircleDot, Clock3, Download, FileText, LoaderCircle, RefreshCw, ShieldCheck, XCircle, Users, ScrollText } from 'lucide-react'
 import api, {
+  apiFetch,
+  API_ERROR_MESSAGE,
   ApiRequestError,
   type AdminAuditFilters,
   type AdminAuditVerification,
@@ -89,7 +91,7 @@ function DealStatus({ status }: { status: string }) {
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiRequestError) return error.message
-  if (error instanceof TypeError) return 'Erreur réseau. Vérifiez la connexion puis rechargez l’état avant de réessayer.'
+  if (error instanceof TypeError) return API_ERROR_MESSAGE
   return error instanceof Error ? error.message : 'Une erreur est survenue. Réessayez.'
 }
 
@@ -1133,7 +1135,7 @@ function DealReview({
   async function downloadSignedFile(file: { downloadUrl: string; fileName: string }) {
     setDownloadError('')
     try {
-      const response = await fetch(file.downloadUrl, { cache: 'no-store', credentials: 'same-origin' })
+      const response = await apiFetch(file.downloadUrl, { cache: 'no-store', credentials: 'same-origin' })
       if (!response.ok) throw new Error('Téléchargement refusé.')
       const objectUrl = URL.createObjectURL(await response.blob())
       const link = document.createElement('a')
@@ -1143,8 +1145,11 @@ function DealReview({
       link.click()
       link.remove()
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
-    } catch {
-      setDownloadError('Le lien sécurisé a expiré ou le fichier est indisponible. Rechargez le dossier pour obtenir un nouveau lien.')
+    } catch (caught) {
+      const isTechnicalFailure = caught instanceof ApiRequestError && (caught.status < 400 || caught.status >= 500)
+      setDownloadError(isTechnicalFailure || caught instanceof TypeError
+        ? API_ERROR_MESSAGE
+        : 'Le lien sécurisé a expiré ou le fichier est indisponible. Rechargez le dossier pour obtenir un nouveau lien.')
     }
   }
 

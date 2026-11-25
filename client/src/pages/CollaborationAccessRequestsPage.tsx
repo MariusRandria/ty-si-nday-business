@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Clock3, RefreshCw, ShieldCheck, UsersRound, X } from 'lucide-react'
-import api, { ApiRequestError, type CollaborationPendingAccessRequest } from '../api/client'
+import api, { API_ERROR_MESSAGE, ApiRequestError, type CollaborationPendingAccessRequest } from '../api/client'
 import { useI18n } from '../i18n'
 import { Countdown } from '../components/collaboration/Countdown'
 import { StatusBadge } from '../components/collaboration/StatusBadge'
@@ -10,12 +10,12 @@ import { confirmAction } from '../utils/confirmation'
 import { formatAntananarivoDate } from '../utils/collaboration-ui'
 
 function requestError(error: unknown): string {
-  if (!(error instanceof ApiRequestError)) return 'La connexion est momentanément indisponible. Vérifiez le réseau puis réessayez.'
+  if (!(error instanceof ApiRequestError)) return API_ERROR_MESSAGE
   if (error.status === 401) return 'Votre session a expiré. Reconnectez-vous pour traiter cette demande.'
   if (error.status === 403) return 'Vous n’êtes pas autorisé à traiter cette demande.'
   if (error.status === 409) return 'Cette demande a expiré ou vient d’être traitée. La liste a été actualisée.'
   if (error.status === 429) return 'Trop de requêtes. Patientez avant de réessayer.'
-  return 'Impossible de charger ou de traiter cette demande pour le moment.'
+  return error.message || 'Impossible de charger ou de traiter cette demande pour le moment.'
 }
 
 export default function CollaborationAccessRequestsPage({

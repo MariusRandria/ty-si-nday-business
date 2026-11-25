@@ -1,5 +1,5 @@
 import { lazy, useEffect, useState } from 'react'
-import api, { ApiRequestError, type CollaborationSuppliedDeal } from './api/client'
+import api, { API_ERROR_MESSAGE, ApiRequestError, type CollaborationSuppliedDeal } from './api/client'
 const Sidebar = lazy(() => import('./components/layout/Sidebar'))
 const Topbar = lazy(() => import('./components/layout/Topbar'))
 const MobileBottomNav = lazy(() => import('./components/layout/MobileBottomNav'))
@@ -35,6 +35,7 @@ import type { SessionUser } from './api/client'
 import { I18nProvider } from './i18n'
 import { FeedbackCenter } from './components/ui/FeedbackCenter'
 import { AgentPresenceProvider } from './components/ui/AgentPresenceProvider'
+import { StartupLoadingScreen } from './components/ui/StartupLoadingScreen'
 const AuthPage = lazy(() => import('./pages/AuthPage'))
 const ActivateAccountPage = lazy(() => import('./pages/ActivateAccountPage'))
 const LegalPage = lazy(() => import('./pages/LegalPage'))
@@ -98,6 +99,8 @@ function AuthenticatedApp() {
   const [messageUnreadCount, setMessageUnreadCount] = useState(0)
   const [reports, setReports] = useState<Report[]>([])
   const [apiOnline, setApiOnline] = useState(false)
+  const [startupPending, setStartupPending] = useState(true)
+  const [startupOffline, setStartupOffline] = useState(false)
   const [showNewReport, setShowNewReport] = useState(false)
   const [session, setSession] = useState<{ token: string; user: SessionUser } | null>(() => {
     const token = window.localStorage.getItem('innovcom-token')
@@ -201,19 +204,56 @@ function AuthenticatedApp() {
     }
   }, [sessionToken, isAdmin])
   useEffect(() => {
-    api.health().then(setApiOnline).catch(() => setApiOnline(false))
-    if (!session) return
-    api.reports().then(setReports).catch((caught) => {
-      if (caught instanceof ApiRequestError && caught.status === 401) {
-        window.localStorage.removeItem('innovcom-token')
-        window.localStorage.removeItem('innovcom-user')
-        setSession(null)
-        setIsAdmin(false)
+    let active = true
+    let finished = false
+    let minimumDelayTimer: number | undefined
+    const startedAt = performance.now()
+    const minimumDuration = 450
+    const maximumDuration = 3000
+    const finishStartup = (offline = false) => {
+      if (!active || finished) return
+      finished = true
+      if (offline) setStartupOffline(true)
+      window.clearTimeout(maximumDelayTimer)
+      const remaining = Math.max(0, minimumDuration - (performance.now() - startedAt))
+      if (remaining === 0) {
+        setStartupPending(false)
         return
       }
-      const message = caught instanceof Error ? caught.message : 'Impossible de charger les rapports.'
-      window.dispatchEvent(new CustomEvent('innovcom:toast', { detail: { message, tone: 'error' } }))
-    })
+      minimumDelayTimer = window.setTimeout(() => {
+        if (active) setStartupPending(false)
+      }, remaining)
+    }
+    const maximumDelayTimer = window.setTimeout(() => finishStartup(true), maximumDuration)
+    api.health().then((online) => {
+      if (active) {
+        setApiOnline(online)
+        setStartupOffline(!online)
+      }
+    }).catch(() => {
+      if (active) {
+        setApiOnline(false)
+        setStartupOffline(true)
+      }
+    }).finally(finishStartup)
+    if (session) {
+      api.reports().then(setReports).catch((caught) => {
+        if (caught instanceof ApiRequestError && caught.status === 401) {
+          window.localStorage.removeItem('innovcom-token')
+          window.localStorage.removeItem('innovcom-user')
+          setSession(null)
+          setIsAdmin(false)
+          return
+        }
+        const message = caught instanceof Error ? caught.message : 'Impossible de charger les rapports.'
+        window.dispatchEvent(new CustomEvent('innovcom:toast', { detail: { message, tone: 'error' } }))
+      })
+    }
+    return () => {
+      active = false
+      window.clearTimeout(maximumDelayTimer)
+      if (minimumDelayTimer !== undefined) window.clearTimeout(minimumDelayTimer)
+    }
   }, [session?.token])
   useEffect(() => {
     const handler = (event: Event) => {
@@ -233,7 +273,11 @@ function AuthenticatedApp() {
     const params = new URLSearchParams(window.location.search)
     const activationToken = params.get('activationToken')
     if (activationToken) return <ActivateAccountPage email={params.get('activationEmail') ?? ''} token={activationToken} onLogin={handleLogin} />
-    return <AuthPage onLogin={handleLogin} portal={portal} />
+    if (startupPending) return <StartupLoadingScreen theme={theme} />
+    return <>
+      {startupOffline && <div className="startup-offline-notice" role="alert">{API_ERROR_MESSAGE}</div>}
+      <AuthPage onLogin={handleLogin} portal={portal} />
+    </>
   }
   if (isAdmin) {
     const salesStaff = isSalesStaffRole(session.user.role)

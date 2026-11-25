@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowRight, BriefcaseBusiness, CheckCircle2, Clock3, Inbox, RefreshCw } from 'lucide-react'
-import api, { ApiRequestError, type CollaborationSuppliedDeal } from '../api/client'
+import api, { API_ERROR_MESSAGE, ApiRequestError, type CollaborationSuppliedDeal } from '../api/client'
 import { useI18n } from '../i18n'
 import { StatusBadge } from '../components/collaboration/StatusBadge'
 import '../components/collaboration/collaboration.css'
@@ -8,11 +8,11 @@ import '../components/ui/ui.css'
 import { formatAntananarivoDate } from '../utils/collaboration-ui'
 
 function requestError(error: unknown): string {
-  if (!(error instanceof ApiRequestError)) return 'La connexion est momentanément indisponible. Vérifiez le réseau puis réessayez.'
+  if (!(error instanceof ApiRequestError)) return API_ERROR_MESSAGE
   if (error.status === 401) return 'Votre session a expiré. Reconnectez-vous pour consulter vos prospects.'
   if (error.status === 403) return 'Vous n’êtes pas autorisé à consulter ces dossiers.'
   if (error.status === 429) return 'Trop de consultations en peu de temps. Patientez puis réessayez.'
-  return 'Impossible de charger vos prospects pour le moment.'
+  return error.message || 'Impossible de charger vos prospects pour le moment.'
 }
 
 export default function CollaborationSupplierHomePage({

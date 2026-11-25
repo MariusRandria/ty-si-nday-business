@@ -176,7 +176,8 @@
 
 .app-shell.theme-dark,
 .theme-dark .auth-shell,
-.auth-shell.theme-dark {
+.auth-shell.theme-dark,
+.startup-loading-dark {
   color-scheme: dark;
 
   --ds-color-brand-primary: #b8a7ff;

@@ -1,6 +1,8 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { AlertTriangle, CheckCircle2, Clock3, Download, FileCheck2, FileWarning, LoaderCircle, RefreshCw, Search, ShieldCheck } from 'lucide-react'
 import api, {
+  apiFetch,
+  API_ERROR_MESSAGE,
   ApiRequestError,
   type AdminCollaborationPage,
   type AdminSignedContract,
@@ -42,7 +44,7 @@ function formatAmount(value: string | null): string {
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiRequestError) return error.message
-  if (error instanceof TypeError) return 'Erreur réseau. Vérifiez la connexion puis réessayez.'
+  if (error instanceof TypeError) return API_ERROR_MESSAGE
   return error instanceof Error ? error.message : 'Une erreur est survenue. Réessayez.'
 }
 
@@ -113,7 +115,7 @@ export default function AdminSignedContractsPage() {
     setDownloadingFileId(file.id)
     setDownloadError('')
     try {
-      const response = await fetch(file.downloadUrl, { cache: 'no-store', credentials: 'same-origin' })
+      const response = await apiFetch(file.downloadUrl, { cache: 'no-store', credentials: 'same-origin' })
       if (!response.ok) {
         throw new Error(response.status === 403
           ? 'Le lien sécurisé a expiré. Rechargez la liste pour obtenir un nouveau lien.'

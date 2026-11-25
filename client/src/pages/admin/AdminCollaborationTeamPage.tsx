@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { LoaderCircle, MailPlus, RefreshCw, ShieldCheck, UsersRound } from 'lucide-react'
-import api, { ApiRequestError, type AdminCollaborationTeamMember } from '../../api/client'
+import api, { API_ERROR_MESSAGE, ApiRequestError, type AdminCollaborationTeamMember } from '../../api/client'
 import { AdminTotpCodeField } from '../../components/admin/AdminTotpCodeField'
 import './AdminCollaborationReviewPage.css'
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiRequestError) return error.message
-  if (error instanceof TypeError) return 'Erreur réseau. Vérifiez la connexion puis réessayez.'
+  if (error instanceof TypeError) return API_ERROR_MESSAGE
   return error instanceof Error ? error.message : 'Une erreur est survenue. Réessayez.'
 }
 

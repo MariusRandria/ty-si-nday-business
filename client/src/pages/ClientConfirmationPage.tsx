@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2 } from 'lucide-react'
-import api, { ApiRequestError, type ClientConfirmation } from '../api/client'
+import api, { API_ERROR_MESSAGE, ApiRequestError, type ClientConfirmation } from '../api/client'
 import '../components/collaboration/collaboration.css'
 import '../components/ui/ui.css'
 import { formatCountdown } from '../utils/collaboration-ui'
 
 function confirmationError(error: unknown): string {
   if (!(error instanceof ApiRequestError)) {
-    return 'La connexion est momentanément indisponible. Vérifiez votre réseau puis réessayez.'
+    return API_ERROR_MESSAGE
   }
+  if (error.status < 400 || error.status >= 500) return API_ERROR_MESSAGE
   if (error.status === 400 && error.attemptsRemaining !== undefined) {
     return `Code incorrect. Il vous reste ${error.attemptsRemaining} tentative${error.attemptsRemaining === 1 ? '' : 's'}.`
   }

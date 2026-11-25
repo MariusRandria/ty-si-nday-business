@@ -3,10 +3,11 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import './dashboard-brand.css'
 import App from './App.tsx'
+import { StartupLoadingScreen } from './components/ui/StartupLoadingScreen'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Suspense fallback={<main role="status" style={{ padding: 32 }}>Chargement de Ty sy Nday Business…</main>}>
+    <Suspense fallback={<StartupLoadingScreen />}>
       <App />
     </Suspense>
   </StrictMode>,

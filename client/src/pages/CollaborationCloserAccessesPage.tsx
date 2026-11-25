@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CircleOff, Eye, EyeOff, FileText, MapPinned, RefreshCw, ScrollText, UserRound } from 'lucide-react'
 import api, {
+  API_ERROR_MESSAGE,
   ApiRequestError,
   type CollaborationCloserAccess,
   type CollaborationDealContactDetails,
@@ -19,7 +20,7 @@ type Props = {
 }
 
 function friendlyError(error: unknown, context: 'list' | 'contacts'): string {
-  if (!(error instanceof ApiRequestError)) return 'Connexion indisponible. Vérifiez le réseau puis réessayez.'
+  if (!(error instanceof ApiRequestError)) return API_ERROR_MESSAGE
   if (error.status === 401) return 'Votre session a expiré. Reconnectez-vous pour continuer.'
   if (error.status === 403 || error.status === 404) return 'Cet accès n’est plus actif ou ne permet pas de consulter ce dossier.'
   if (error.status === 409) return error.message || 'Le statut de ce dossier a changé. Actualisez la liste.'

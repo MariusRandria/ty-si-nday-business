@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Clock3, EyeOff, LockKeyhole, MapPinned, RefreshCw, Send, Sparkles } from 'lucide-react'
-import api, { ApiRequestError, type CollaborationProspect } from '../api/client'
+import api, { API_ERROR_MESSAGE, ApiRequestError, type CollaborationProspect } from '../api/client'
 import { useI18n } from '../i18n'
 import { Countdown } from '../components/collaboration/Countdown'
 import { StatusBadge } from '../components/collaboration/StatusBadge'
@@ -19,12 +19,12 @@ const requestLabels: Record<string, string> = {
 }
 
 function requestError(error: unknown): string {
-  if (!(error instanceof ApiRequestError)) return 'Connexion indisponible. Vérifiez le réseau puis réessayez.'
+  if (!(error instanceof ApiRequestError)) return API_ERROR_MESSAGE
   if (error.status === 401) return 'Votre session a expiré. Reconnectez-vous pour continuer.'
   if (error.status === 403) return 'Un compte agent actif est nécessaire pour demander un accès.'
   if (error.status === 409) return error.message || 'Cette demande n’est pas disponible pour le moment.'
   if (error.status === 429) return 'Trop de demandes effectuées récemment. Réessayez plus tard.'
-  return 'Impossible de traiter cette demande pour le moment.'
+  return error.message || 'Impossible de traiter cette demande pour le moment.'
 }
 
 export default function CollaborationProspectsPage() {
