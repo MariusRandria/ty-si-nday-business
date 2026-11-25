@@ -39,14 +39,14 @@
 @media (max-width: 700px) { .topbar { height: 65px; }.breadcrumb span,.breadcrumb b { display: none; }.connection { display: none; }.content-wrap { padding: 30px 16px 50px; }.welcome-row,.page-heading { align-items: flex-start; flex-direction: column; gap: 20px; }.metric-grid { grid-template-columns: 1fr 1fr; }.dashboard-grid,.community-grid { grid-template-columns: 1fr; }.product-grid { grid-template-columns: 1fr; }.panel { padding: 18px; }.chart-panel { overflow: hidden; }.filter.search { margin-left: 0; }.form-row { grid-template-columns: 1fr; gap: 0; } }
 
 /* Shared theme and fixed navigation layer */
-.app-shell { --surface: #fff; --surface-muted: #f6f8fa; --ink: #19324a; --muted: #8795a2; --line: #e7edf0; --sidebar-bg: #102a43; --header-bg: #fff; background: var(--surface-muted); color: var(--ink); }
-.app-shell.theme-dark { --surface: #182b3c; --surface-muted: #0e1d2a; --ink: #e7f0f5; --muted: #a3b5c1; --line: #2b4354; --sidebar-bg: #091a29; --header-bg: #142536; }
+.app-shell { --surface: #fff; --surface-muted: #f6f8fa; --ink: #19324a; --muted: var(--ds-color-text-secondary); --line: #e7edf0; --sidebar-bg: #102a43; --header-bg: #fff; background: var(--surface-muted); color: var(--ink); }
+.app-shell.theme-dark { --surface: #182b3c; --surface-muted: #0e1d2a; --ink: #e7f0f5; --muted: var(--ds-color-text-secondary); --line: #2b4354; --sidebar-bg: #091a29; --header-bg: #142536; }
 /* Complete dark palette: every application surface stays dark and readable. */
 .app-shell.theme-dark {
 	--surface: #141722;
 	--surface-muted: #090b12;
 	--ink: #f5f7ff;
-	--muted: #b8bfd1;
+	--muted: var(--ds-color-text-secondary);
 	--line: #343847;
 	--sidebar-bg: #080a10;
 	--header-bg: #11131c;

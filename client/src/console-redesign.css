@@ -25,7 +25,7 @@
   --surface: #fff;
   --surface-muted: #f5f6fb;
   --ink: #20233a;
-  --muted: #788096;
+  --muted: var(--ds-color-text-secondary);
   --line: #e7e9f2;
   --sidebar-bg: #17172a;
   --header-bg: rgba(255, 255, 255, .88);
@@ -55,7 +55,7 @@
   --surface: #191a28;
   --surface-muted: #11121d;
   --ink: #f0effa;
-  --muted: #a4a8bd;
+  --muted: var(--ds-color-text-secondary);
   --line: #303144;
   --sidebar-bg: #10111b;
   --header-bg: rgba(25, 26, 40, .9);
