@@ -11,9 +11,22 @@ import { prisma } from '../../lib/prisma.js';
 import type { AuthRequest } from '../auth/auth.middleware.js';
 import { chatRouter } from './chat.routes.js';
 import { notifyAgents, notifyUser } from '../notifications/notifications.service.js';
+import { requireAdminTotp } from '../collaboration/admin-totp.js';
+import { collaborationRateLimit } from '../collaboration/collaboration.rate-limit.js';
+import {
+  COMMUNITY_REACTION_EMOJIS,
+  contentReactionTargetKey,
+  getContentReactionSummaries,
+  removeContentReaction,
+  setContentReaction,
+} from './content-reactions.js';
 
 export const communityRouter = Router();
 communityRouter.use('/chat', chatRouter);
+
+const COMMUNITY_IMAGE_MAX_SIZE = 5 * 1024 * 1024;
+const COMMUNITY_VIDEO_MAX_SIZE = 50 * 1024 * 1024;
+const MAX_COMMUNITY_POST_MEDIA_FILES = 6;
 
 const postMediaUpload = multer({
   storage: multer.memoryStorage(),
@@ -27,6 +40,18 @@ const postMediaUpload = multer({
   },
 }).single('media');
 
+const adminPostMediaUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: COMMUNITY_VIDEO_MAX_SIZE, files: MAX_COMMUNITY_POST_MEDIA_FILES, fields: 20, fieldSize: 1024 * 1024 },
+  fileFilter: (_request, file, callback) => {
+    if (!['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'].includes(file.mimetype)) {
+      callback(new Error('Formats acceptés : photos JPEG, PNG ou WebP, ou vidéo MP4/WebM.'));
+      return;
+    }
+    callback(null, true);
+  },
+}).array('media', MAX_COMMUNITY_POST_MEDIA_FILES);
+
 function parsePostMedia(request: AuthRequest, response: Response, next: NextFunction) {
   postMediaUpload(request, response, (error: unknown) => {
     if (!error) { next(); return; }
@@ -38,6 +63,21 @@ function parsePostMedia(request: AuthRequest, response: Response, next: NextFunc
   });
 }
 
+function parseAdminPostMedia(request: AuthRequest, response: Response, next: NextFunction) {
+  adminPostMediaUpload(request, response, (error: unknown) => {
+    if (!error) { next(); return; }
+    if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
+      response.status(413).json({ error: 'Une vidéo ne doit pas dépasser 50 Mo.' });
+      return;
+    }
+    if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_COUNT') {
+      response.status(413).json({ error: `Ajoutez au maximum ${MAX_COMMUNITY_POST_MEDIA_FILES} médias.` });
+      return;
+    }
+    response.status(400).json({ error: error instanceof Error ? error.message : 'Impossible de lire les médias envoyés.' });
+  });
+}
+
 function communityMediaExtension(buffer: Buffer, mimeType: string): 'jpg' | 'png' | 'webp' | 'mp4' | 'webm' | null {
   if (buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
   if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'jpg';
@@ -46,9 +86,6 @@ function communityMediaExtension(buffer: Buffer, mimeType: string): 'jpg' | 'png
   if (mimeType === 'video/webm' && buffer.length >= 4 && buffer.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))) return 'webm';
   return null;
 }
-
-const COMMUNITY_IMAGE_MAX_SIZE = 5 * 1024 * 1024;
-const COMMUNITY_VIDEO_MAX_SIZE = 50 * 1024 * 1024;
 
 const postSchema = z.object({
   title: z.string().trim().min(3).max(200),
@@ -62,11 +99,22 @@ const commentSchema = z.object({
 const postUpdateSchema = postSchema;
 const commentUpdateSchema = z.object({ content: z.string().trim().min(1).max(2000) });
 const visibilitySchema = z.object({ hidden: z.boolean() });
+const postArchiveSchema = z.object({ archived: z.boolean() });
+const postPinSchema = z.object({ pinned: z.boolean() });
 const reportSchema = z.object({
   targetType: z.enum(['POST', 'COMMENT']),
   targetId: z.number().int().positive(),
   reason: z.string().trim().min(5).max(500),
 });
+const postCommentReactionSchema = z.object({
+  targetType: z.enum(['POST', 'COMMENT']),
+  targetId: z.number().int().positive(),
+  emoji: z.enum(COMMUNITY_REACTION_EMOJIS),
+}).strict();
+const postCommentReactionTargetSchema = z.object({
+  targetType: z.enum(['POST', 'COMMENT']),
+  targetId: z.number().int().positive(),
+}).strict();
 
 function requireAgent(request: AuthRequest, response: Response) {
   if (request.user?.role !== 'AGENT' || request.user.status !== 'ACTIF') {
@@ -111,9 +159,26 @@ function postInclude(now: Date, authorId: number) {
     take: 50,
     include: { author: { select: selectedAuthor } },
   },
+  media: { orderBy: { position: 'asc' as const } },
   _count: { select: { likes: true } },
   likes: { select: { userId: true } },
   };
+}
+
+async function attachReactionsToPosts<T extends { id: number; comments: Array<{ id: number }> }>(posts: T[], userId: number) {
+  const targets = posts.flatMap((post) => [
+    { targetType: 'POST' as const, targetId: post.id },
+    ...post.comments.map((comment) => ({ targetType: 'COMMENT' as const, targetId: comment.id })),
+  ]);
+  const summaries = await getContentReactionSummaries(targets, userId);
+  return posts.map((post) => ({
+    ...post,
+    reactions: summaries.get(contentReactionTargetKey({ targetType: 'POST', targetId: post.id })) ?? [],
+    comments: post.comments.map((comment) => ({
+      ...comment,
+      reactions: summaries.get(contentReactionTargetKey({ targetType: 'COMMENT', targetId: comment.id })) ?? [],
+    })),
+  }));
 }
 
 communityRouter.get('/feed', async (request: AuthRequest, response) => {
@@ -138,9 +203,10 @@ communityRouter.get('/feed', async (request: AuthRequest, response) => {
       select: { id: true, title: true, description: true, targetAudience: true, salesPitch: true, publishedAt: true },
     }),
   ]);
+  const postsWithReactions = await attachReactionsToPosts(posts, request.user!.id);
   response.json({
     data: {
-      posts: posts.map(({ authorHidden, ...post }) => ({
+      posts: postsWithReactions.map(({ authorHidden, ...post }) => ({
         ...post,
         isAuthorHidden: authorHidden,
         author: withSubscriberBadge(post.author),
@@ -204,9 +270,10 @@ communityRouter.get('/search', async (request: AuthRequest, response) => {
     include: postInclude(new Date(), request.user.id),
   });
   const hasMore = posts.length > 20;
+  const postsWithReactions = await attachReactionsToPosts(posts.slice(0, 20), request.user.id);
   response.json({
     data: {
-      posts: posts.slice(0, 20).map(({ authorHidden, ...post }) => ({
+      posts: postsWithReactions.map(({ authorHidden, ...post }) => ({
         ...post,
         isAuthorHidden: authorHidden,
         author: withSubscriberBadge(post.author),
@@ -228,26 +295,40 @@ communityRouter.get('/search', async (request: AuthRequest, response) => {
 async function publishCommunityPost(request: AuthRequest, response: Response) {
   const result = postSchema.safeParse(request.body);
   if (!result.success) { response.status(400).json({ error: 'Titre, contenu ou catégorie invalide.', details: result.error.flatten() }); return; }
-  const file = request.file;
-  const extension = file ? communityMediaExtension(file.buffer, file.mimetype) : null;
-  const validMimeType = extension ? ({
-    jpg: file?.mimetype === 'image/jpeg',
-    png: file?.mimetype === 'image/png',
-    webp: file?.mimetype === 'image/webp',
-    mp4: file?.mimetype === 'video/mp4',
-    webm: file?.mimetype === 'video/webm',
-  }[extension]) : false;
-  if (file && (!extension || !validMimeType)) {
-    response.status(400).json({ error: 'Le média doit être une image valide (JPEG, PNG ou WebP) ou une vidéo valide (MP4 ou WebM).' });
+  const galleryFiles = Array.isArray(request.files) ? request.files : [];
+  const files = galleryFiles.length > 0 ? galleryFiles : request.file ? [request.file] : [];
+  const validatedFiles = files.map((file) => {
+    const extension = communityMediaExtension(file.buffer, file.mimetype);
+    const validMimeType = extension ? ({
+      jpg: file.mimetype === 'image/jpeg',
+      png: file.mimetype === 'image/png',
+      webp: file.mimetype === 'image/webp',
+      mp4: file.mimetype === 'video/mp4',
+      webm: file.mimetype === 'video/webm',
+    }[extension]) : false;
+    return { file, extension, valid: Boolean(extension && validMimeType) };
+  });
+  if (validatedFiles.some(({ valid }) => !valid)) {
+    response.status(400).json({ error: 'Chaque média doit être une image valide (JPEG, PNG ou WebP) ou une vidéo valide (MP4 ou WebM).' });
     return;
   }
-  if (file && extension && ['jpg', 'png', 'webp'].includes(extension) && file.size > COMMUNITY_IMAGE_MAX_SIZE) {
-    response.status(413).json({ error: 'Une image ne doit pas dépasser 5 Mo.' });
+  if (galleryFiles.length > 0 && galleryFiles.length > MAX_COMMUNITY_POST_MEDIA_FILES) {
+    response.status(413).json({ error: `Ajoutez au maximum ${MAX_COMMUNITY_POST_MEDIA_FILES} médias.` });
     return;
   }
-  if (file && extension && ['mp4', 'webm'].includes(extension) && file.size > COMMUNITY_VIDEO_MAX_SIZE) {
-    response.status(413).json({ error: 'Une vidéo ne doit pas dépasser 50 Mo.' });
+  if (galleryFiles.length > 1 && validatedFiles.some(({ extension }) => extension === 'mp4' || extension === 'webm')) {
+    response.status(400).json({ error: 'Une vidéo doit être publiée seule. Ajoutez plusieurs photos ou une seule vidéo.' });
     return;
+  }
+  for (const { file, extension } of validatedFiles) {
+    if (extension && ['jpg', 'png', 'webp'].includes(extension) && file.size > COMMUNITY_IMAGE_MAX_SIZE) {
+      response.status(413).json({ error: 'Chaque photo ne doit pas dépasser 5 Mo.' });
+      return;
+    }
+    if (extension && ['mp4', 'webm'].includes(extension) && file.size > COMMUNITY_VIDEO_MAX_SIZE) {
+      response.status(413).json({ error: 'Une vidéo ne doit pas dépasser 50 Mo.' });
+      return;
+    }
   }
 
   const category = await prisma.postCategory.upsert({
@@ -256,13 +337,25 @@ async function publishCommunityPost(request: AuthRequest, response: Response) {
     create: { name: result.data.category, adminOnly: false },
   });
   if (category.adminOnly) { response.status(409).json({ error: 'Cette catégorie est réservée à l’administration.' }); return; }
-  const filename = file && extension ? `${randomUUID()}.${extension}` : null;
-  const imageUrl = filename ? `/api/uploads/community-images/${filename}` : null;
   const uploadDirectory = fileURLToPath(new URL('../../../uploads/community-images/', import.meta.url));
-  if (file && filename) {
-    await mkdir(uploadDirectory, { recursive: true });
-    await writeFile(join(uploadDirectory, filename), file.buffer, { flag: 'wx' });
+  const persistedMedia: Array<{ filename: string; fileUrl: string; position: number }> = [];
+  if (files.length > 0) await mkdir(uploadDirectory, { recursive: true });
+  try {
+    for (const [position, { file, extension }] of validatedFiles.entries()) {
+      if (!extension) continue;
+      const filename = `${randomUUID()}.${extension}`;
+      await writeFile(join(uploadDirectory, filename), file.buffer, { flag: 'wx' });
+      persistedMedia.push({ filename, fileUrl: `/api/uploads/community-images/${filename}`, position });
+    }
+  } catch (error) {
+    for (const { filename } of persistedMedia) {
+      await unlink(join(uploadDirectory, filename)).catch((cleanupError: unknown) => {
+        console.error('Unable to remove a partially uploaded community gallery:', cleanupError);
+      });
+    }
+    throw error;
   }
+  const imageUrl = galleryFiles.length === 0 ? persistedMedia[0]?.fileUrl ?? null : null;
   let post;
   try {
     post = await prisma.post.create({
@@ -272,11 +365,14 @@ async function publishCommunityPost(request: AuthRequest, response: Response) {
         title: result.data.title,
         content: result.data.content,
         imageUrl,
+        ...(galleryFiles.length > 0 ? {
+          media: { create: persistedMedia.map(({ fileUrl, position }) => ({ fileUrl, position })) },
+        } : {}),
       },
       include: postInclude(new Date(), request.user!.id),
     });
   } catch (error) {
-    if (filename) {
+    for (const { filename } of persistedMedia) {
       await unlink(join(uploadDirectory, filename)).catch((cleanupError: unknown) => {
         console.error('Unable to remove an unreferenced community image:', cleanupError);
       });
@@ -293,7 +389,7 @@ async function publishCommunityPost(request: AuthRequest, response: Response) {
     actorId: request.user!.id,
   });
   const { authorHidden, ...publicPost } = post;
-  response.status(201).json({ data: { ...publicPost, isAuthorHidden: authorHidden, author: withSubscriberBadge(post.author), comments: post.comments.map(({ authorHidden: commentAuthorHidden, ...comment }) => ({ ...comment, isAuthorHidden: commentAuthorHidden, author: withSubscriberBadge(comment.author) })), likesCount: 0, likedByMe: false, likes: undefined, _count: undefined } });
+  response.status(201).json({ data: { ...publicPost, isAuthorHidden: authorHidden, author: withSubscriberBadge(post.author), comments: post.comments.map(({ authorHidden: commentAuthorHidden, ...comment }) => ({ ...comment, isAuthorHidden: commentAuthorHidden, author: withSubscriberBadge(comment.author), reactions: [] })), reactions: [], likesCount: 0, likedByMe: false, likes: undefined, _count: undefined } });
 }
 
 communityRouter.post('/posts', (request: AuthRequest, response: Response, next: NextFunction) => {
@@ -349,18 +445,10 @@ communityRouter.delete('/posts/:id', async (request: AuthRequest, response) => {
   if (!Number.isInteger(postId) || postId < 1) { response.status(400).json({ error: 'Identifiant invalide.' }); return; }
   const post = await prisma.post.findFirst({
     where: { id: postId, authorId: request.user!.id },
-    select: { id: true, imageUrl: true },
+    select: { id: true, imageUrl: true, comments: { select: { id: true } }, media: { select: { fileUrl: true } } },
   });
   if (!post) { response.status(404).json({ error: 'Publication introuvable ou suppression non autorisée.' }); return; }
-  await prisma.post.delete({ where: { id: postId } });
-  const filename = post.imageUrl?.split('/').pop();
-  if (filename && basename(filename) === filename) {
-    const uploadDirectory = fileURLToPath(new URL('../../../uploads/community-images/', import.meta.url));
-    await unlink(join(uploadDirectory, filename)).catch((error: unknown) => {
-      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') return;
-      console.error('Unable to remove a deleted community image:', error);
-    });
-  }
+  await deleteCommunityPostRecord(post);
   response.status(204).end();
 });
 
@@ -403,7 +491,7 @@ communityRouter.post('/posts/:id/comments', async (request: AuthRequest, respons
     });
   }));
   const { authorHidden: commentAuthorHidden, ...publicComment } = comment;
-  response.status(201).json({ data: { ...publicComment, isAuthorHidden: commentAuthorHidden, author: withSubscriberBadge(comment.author) } });
+  response.status(201).json({ data: { ...publicComment, isAuthorHidden: commentAuthorHidden, author: withSubscriberBadge(comment.author), reactions: [] } });
 });
 
 communityRouter.patch('/comments/:id', async (request: AuthRequest, response) => {
@@ -459,11 +547,67 @@ communityRouter.delete('/comments/:id', async (request: AuthRequest, response) =
   if (!Number.isInteger(commentId) || commentId < 1) { response.status(400).json({ error: 'Identifiant invalide.' }); return; }
   const comment = await prisma.comment.findFirst({
     where: { id: commentId, authorId: request.user!.id },
-    select: { id: true },
+    select: { id: true, replies: { select: { id: true } } },
   });
   if (!comment) { response.status(404).json({ error: 'Commentaire introuvable ou suppression non autorisée.' }); return; }
-  await prisma.comment.delete({ where: { id: commentId } });
+  await prisma.$transaction(async (transaction) => {
+    await transaction.contentReaction.deleteMany({
+      where: {
+        targetType: 'COMMENT',
+        targetId: { in: [comment.id, ...comment.replies.map((reply) => reply.id)] },
+      },
+    });
+    await transaction.comment.delete({ where: { id: commentId } });
+  });
   response.status(204).end();
+});
+
+communityRouter.put('/reactions', async (request: AuthRequest, response) => {
+  if (!requireAgent(request, response)) return;
+  const result = postCommentReactionSchema.safeParse(request.body);
+  if (!result.success) { response.status(400).json({ error: 'Réaction invalide.' }); return; }
+  const { targetType, targetId, emoji } = result.data;
+  const target = targetType === 'POST'
+    ? await prisma.post.findFirst({
+      where: { id: targetId, isHidden: false, category: { adminOnly: false }, OR: [{ authorHidden: false }, { authorId: request.user!.id }] },
+      select: { id: true },
+    })
+    : await prisma.comment.findFirst({
+      where: {
+        id: targetId,
+        isHidden: false,
+        OR: [{ authorHidden: false }, { authorId: request.user!.id }],
+        post: { isHidden: false, category: { adminOnly: false }, OR: [{ authorHidden: false }, { authorId: request.user!.id }] },
+      },
+      select: { id: true },
+    });
+  if (!target) { response.status(404).json({ error: 'Contenu introuvable ou accès refusé.' }); return; }
+  const reactions = await setContentReaction({ targetType, targetId }, request.user!.id, emoji);
+  response.json({ data: { reactions } });
+});
+
+communityRouter.delete('/reactions', async (request: AuthRequest, response) => {
+  if (!requireAgent(request, response)) return;
+  const result = postCommentReactionTargetSchema.safeParse(request.body);
+  if (!result.success) { response.status(400).json({ error: 'Réaction invalide.' }); return; }
+  const { targetType, targetId } = result.data;
+  const target = targetType === 'POST'
+    ? await prisma.post.findFirst({
+      where: { id: targetId, isHidden: false, category: { adminOnly: false }, OR: [{ authorHidden: false }, { authorId: request.user!.id }] },
+      select: { id: true },
+    })
+    : await prisma.comment.findFirst({
+      where: {
+        id: targetId,
+        isHidden: false,
+        OR: [{ authorHidden: false }, { authorId: request.user!.id }],
+        post: { isHidden: false, category: { adminOnly: false }, OR: [{ authorHidden: false }, { authorId: request.user!.id }] },
+      },
+      select: { id: true },
+    });
+  if (!target) { response.status(404).json({ error: 'Contenu introuvable ou accès refusé.' }); return; }
+  const reactions = await removeContentReaction({ targetType, targetId }, request.user!.id);
+  response.json({ data: { reactions } });
 });
 
 communityRouter.post('/posts/:id/like', async (request: AuthRequest, response) => {
@@ -524,6 +668,41 @@ communityRouter.post('/reports', async (request: AuthRequest, response) => {
 
 export const adminCommunityRouter = Router();
 
+async function deleteCommunityPostRecord(post: { id: number; imageUrl: string | null; comments: { id: number }[]; media: { fileUrl: string }[] }) {
+  const commentIds = post.comments.map((comment) => comment.id);
+  await prisma.$transaction(async (transaction) => {
+    await transaction.contentReport.updateMany({
+      where: {
+        status: 'OUVERT',
+        OR: [
+          { targetType: 'POST', targetId: post.id },
+          { targetType: 'COMMENT', targetId: { in: commentIds } },
+        ],
+      },
+      data: { status: 'TRAITE' },
+    });
+    await transaction.contentReaction.deleteMany({
+      where: {
+        OR: [
+          { targetType: 'POST', targetId: post.id },
+          { targetType: 'COMMENT', targetId: { in: commentIds } },
+        ],
+      },
+    });
+    await transaction.post.delete({ where: { id: post.id } });
+  });
+  const uploadDirectory = fileURLToPath(new URL('../../../uploads/community-images/', import.meta.url));
+  const mediaUrls = [post.imageUrl, ...post.media.map((item) => item.fileUrl)];
+  for (const mediaUrl of mediaUrls) {
+    const filename = mediaUrl?.split('/').pop();
+    if (!filename || basename(filename) !== filename) continue;
+    await unlink(join(uploadDirectory, filename)).catch((error: unknown) => {
+      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') return;
+      console.error('Unable to remove a deleted community image:', error);
+    });
+  }
+}
+
 adminCommunityRouter.get('/posts', async (_request, response) => {
   const posts = await prisma.post.findMany({
     where: { category: { adminOnly: false } },
@@ -547,7 +726,54 @@ adminCommunityRouter.get('/posts', async (_request, response) => {
   })) });
 });
 
-adminCommunityRouter.post('/posts', parsePostMedia, publishCommunityPost);
+adminCommunityRouter.post('/posts', parseAdminPostMedia, publishCommunityPost);
+
+adminCommunityRouter.patch('/posts/:id/archive', async (request, response) => {
+  const postId = Number(request.params.id);
+  const result = postArchiveSchema.safeParse(request.body);
+  if (!Number.isInteger(postId) || postId < 1 || !result.success) {
+    response.status(400).json({ error: 'Identifiant ou état d’archivage invalide.' });
+    return;
+  }
+  const updated = await prisma.post.updateMany({
+    where: { id: postId, category: { adminOnly: false } },
+    data: { isHidden: result.data.archived },
+  });
+  if (!updated.count) { response.status(404).json({ error: 'Publication introuvable.' }); return; }
+  response.json({ data: { id: postId, isHidden: result.data.archived } });
+});
+
+adminCommunityRouter.patch('/posts/:id/pin', async (request, response) => {
+  const postId = Number(request.params.id);
+  const result = postPinSchema.safeParse(request.body);
+  if (!Number.isInteger(postId) || postId < 1 || !result.success) {
+    response.status(400).json({ error: 'Identifiant ou état d’épinglage invalide.' });
+    return;
+  }
+  const updated = await prisma.post.updateMany({
+    where: { id: postId, category: { adminOnly: false } },
+    data: { isPinned: result.data.pinned },
+  });
+  if (!updated.count) { response.status(404).json({ error: 'Publication introuvable.' }); return; }
+  response.json({ data: { id: postId, isPinned: result.data.pinned } });
+});
+
+adminCommunityRouter.delete(
+  '/posts/:id',
+  collaborationRateLimit({ scope: 'admin-community-post-delete', limit: 5, windowMs: 60_000 }),
+  requireAdminTotp,
+  async (request: AuthRequest, response) => {
+    const postId = Number(request.params.id);
+    if (!Number.isInteger(postId) || postId < 1) { response.status(400).json({ error: 'Identifiant invalide.' }); return; }
+    const post = await prisma.post.findFirst({
+      where: { id: postId, category: { adminOnly: false } },
+      select: { id: true, imageUrl: true, comments: { select: { id: true } }, media: { select: { fileUrl: true } } },
+    });
+    if (!post) { response.status(404).json({ error: 'Publication introuvable.' }); return; }
+    await deleteCommunityPostRecord(post);
+    response.status(204).end();
+  },
+);
 
 adminCommunityRouter.get('/reports', async (_request, response) => {
   const reports = await prisma.contentReport.findMany({

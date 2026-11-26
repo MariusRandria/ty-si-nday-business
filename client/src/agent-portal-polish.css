@@ -1016,3 +1016,98 @@
     min-width: 0;
   }
 }
+
+.agent-portal-shell.messages-view {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.agent-portal-shell.messages-view .main-content {
+  display: flex;
+  height: 100dvh;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.agent-portal-shell.messages-view .content-wrap {
+  display: flex;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 12px 12px 16px !important;
+}
+
+.agent-portal-shell.messages-view .chat-page {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.agent-portal-shell.messages-view .chat-workspace {
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 0 !important;
+  flex: 1 1 auto;
+  box-sizing: border-box;
+}
+
+.agent-portal-shell.messages-view .chat-contacts {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.agent-portal-shell.messages-view .chat-contact-list {
+  max-height: none !important;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+}
+
+.agent-portal-shell.messages-view .chat-thread {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.agent-portal-shell.messages-view .chat-messages {
+  min-height: 0;
+}
+
+@media (max-width: 900px) {
+  .agent-portal-shell.messages-view .main-content {
+    box-sizing: border-box;
+    padding-top: 66px !important;
+  }
+
+  .agent-portal-shell.messages-view .content-wrap {
+    padding: 8px 16px calc(70px + env(safe-area-inset-bottom)) !important;
+  }
+
+  .agent-portal-shell.messages-view .chat-workspace {
+    width: 100%;
+  }
+}
+
+@media (max-width: 700px) {
+  .agent-portal-shell.messages-view .main-content {
+    padding-top: 106px !important;
+  }
+
+  .agent-portal-shell.messages-view .content-wrap {
+    padding: 8px 0 0 !important;
+  }
+
+  .agent-portal-shell.messages-view .chat-workspace,
+  .agent-portal-shell.messages-view .chat-workspace.conversation-open {
+    height: auto;
+    min-height: 0 !important;
+  }
+}

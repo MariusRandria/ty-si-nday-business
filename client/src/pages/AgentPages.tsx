@@ -216,61 +216,67 @@ export function ProfilePage({ user, onUserUpdate }: { user: SessionUser; onUserU
   }
 
   return <div className="agent-profile-page">
-    <section className="page-heading profile-page-heading">
+    <header className="agent-profile-header">
       <div>
         <p className="eyebrow">{t('MON ESPACE')}</p>
         <h1>{t('Mon profil')}</h1>
         <p className="intro">{t('Gérez votre identité professionnelle et partagez vos coordonnées.')}</p>
       </div>
-      <span className="profile-member-id">{t('AGENT N°')} {String(user.id).padStart(5, '0')}</span>
-    </section>
-    <section className="profile-overview panel">
-      <div className="profile-overview-banner">
-        <div className="profile-brand-mark"><img src={tySyNdayLogo} alt="" /><span>TY SY NDAY <small>BUSINESS</small></span></div>
-        <span className={`profile-account-status ${user.status === 'ACTIF' ? 'is-active' : ''}`}>
-          <span />{user.status === 'ACTIF' ? t('Compte actif') : t(user.status)}
-        </span>
+      <div className="agent-profile-header-meta">
+        <span className={`agent-profile-status ${user.status === 'ACTIF' ? 'is-active' : ''}`}><i />{user.status === 'ACTIF' ? t('Compte actif') : t(user.status)}</span>
+        <span className="agent-profile-member-id">{t('AGENT N°')} {String(user.id).padStart(5, '0')}</span>
       </div>
-      <div className="profile-overview-content">
-        <div className="profile-identity">
-          <div className="profile-avatar-column">
-            <div className="profile-large">{user.profile?.imageUrl ? <img src={user.profile.imageUrl} alt={`${t('Photo de profil de')} ${fullName}`} /> : initials}<AgentPresenceDot userId={user.id} /></div>
-            <button className="profile-photo-action" type="button" onClick={() => photoInputRef.current?.click()} disabled={uploadingPhoto}>
-            <Camera size={14} />{uploadingPhoto ? t('Enregistrement...') : user.profile?.imageUrl ? t('Modifier la photo') : t('Ajouter une photo')}
+    </header>
+
+    <div className="agent-profile-summary-grid">
+      <section className="agent-profile-identity-card panel" aria-label={t('Identité professionnelle')}>
+        <div className="agent-profile-brand">
+          <img src={tySyNdayLogo} alt="" />
+          <span>TY SY NDAY <small>BUSINESS</small></span>
+        </div>
+        <div className="agent-profile-person">
+          <div className="agent-profile-photo">
+            <div className="profile-large agent-profile-avatar">{user.profile?.imageUrl ? <img src={user.profile.imageUrl} alt={`${t('Photo de profil de')} ${fullName}`} /> : initials}<AgentPresenceDot userId={user.id} /></div>
+            <button className="agent-profile-photo-action" type="button" onClick={() => photoInputRef.current?.click()} disabled={uploadingPhoto}>
+              <Camera size={14} aria-hidden="true" />{uploadingPhoto ? t('Enregistrement...') : user.profile?.imageUrl ? t('Modifier la photo') : t('Ajouter une photo')}
             </button>
             <input ref={photoInputRef} className="profile-photo-input" type="file" aria-label={t('Choisir une photo de profil')} accept="image/jpeg,image/png,image/webp" onChange={(event) => void handlePhotoChange(event)} />
             {photoError && <p className="profile-photo-message is-error" role="alert">{photoError}</p>}
             {photoMessage && <p className="profile-photo-message is-success" role="status">{photoMessage}</p>}
           </div>
-          <div>
+          <div className="agent-profile-person-copy">
             <p className="profile-overline">{t('AGENT COMMERCIAL')}</p>
             <h2><span className="profile-name-text">{fullName}</span>{isSubscriber && <SubscriberBadge />}</h2>
-            {badgeStatusError && <p className="profile-photo-message is-error" role="status">{badgeStatusError}</p>}
-            <span className="profile-verified"><BadgeCheck size={15} /> {t('Membre de l’équipe')}</span>
+            <span className="agent-profile-team"><BadgeCheck size={16} aria-hidden="true" />{t('Membre de l’équipe')}</span>
+            {badgeStatusError && <p className="agent-profile-feedback" role="status">{badgeStatusError}</p>}
           </div>
         </div>
-        <div className="profile-contact-section">
-          <div className="profile-section-heading">
-            <div><span className="section-kicker">{t('MES COORDONNÉES')}</span><h3>{t('Informations professionnelles')}</h3></div>
-          </div>
-          <div className="profile-contact-grid">
-            <div className="profile-contact-item"><span className="profile-contact-icon"><Mail size={17} /></span><span><small>{t('Email professionnel')}</small><strong>{user.email}</strong></span></div>
-            <div className="profile-contact-item"><span className="profile-contact-icon"><Phone size={17} /></span><span><small>{t('Téléphone')}</small><strong>{phone || t('Non renseigné')}</strong></span></div>
-            <div className="profile-contact-item"><span className="profile-contact-icon"><MapPin size={17} /></span><span><small>{t('Ville')}</small><strong>{city || t('Non renseignée')}</strong></span></div>
-          </div>
+      </section>
+
+      <section className="agent-profile-contact-card panel" aria-labelledby="agent-profile-contact-title">
+        <div className="agent-profile-section-heading">
+          <span className="section-kicker">{t('MES COORDONNÉES')}</span>
+          <h2 id="agent-profile-contact-title">{t('Informations professionnelles')}</h2>
+          <p>{t('Retrouvez ici vos informations de contact.')}</p>
         </div>
-      </div>
-    </section>
-    <section className="badge-generator panel">
+        <div className="agent-profile-contact-list">
+          <div className="profile-contact-item agent-profile-contact-item"><span className="profile-contact-icon"><Mail size={17} aria-hidden="true" /></span><span><small>{t('Email professionnel')}</small><strong>{user.email}</strong></span></div>
+          <div className="profile-contact-item agent-profile-contact-item"><span className="profile-contact-icon"><Phone size={17} aria-hidden="true" /></span><span><small>{t('Téléphone')}</small><strong>{phone || t('Non renseigné')}</strong></span></div>
+          <div className="profile-contact-item agent-profile-contact-item"><span className="profile-contact-icon"><MapPin size={17} aria-hidden="true" /></span><span><small>{t('Ville')}</small><strong>{city || t('Non renseignée')}</strong></span></div>
+        </div>
+      </section>
+    </div>
+
+    <section className="badge-generator panel agent-profile-badge">
       <div className="badge-generator-copy">
-        <span className="badge-generator-icon"><QrCode size={21} /></span>
+        <span className="badge-generator-icon"><QrCode size={21} aria-hidden="true" /></span>
         <p className="eyebrow">{t('VOTRE IDENTITÉ, PARTOUT AVEC VOUS')}</p>
         <h2>{t('Un badge à votre image')}</h2>
         <p>{t('Partagez facilement vos coordonnées professionnelles grâce à votre badge personnalisé et son QR code.')}</p>
-        <div className="badge-generator-benefit"><BadgeCheck size={16} /><span>{t('Vos coordonnées prêtes à être enregistrées en un scan')}</span></div>
+        <div className="badge-generator-benefit"><BadgeCheck size={16} aria-hidden="true" /><span>{t('Vos coordonnées prêtes à être enregistrées en un scan')}</span></div>
         {badgeError && <p className="badge-generator-error" role="alert">{badgeError}</p>}
         <button className="primary-button" type="button" onClick={() => void downloadBadge()} disabled={downloadingBadge}>
-          <Download size={17} />{downloadingBadge ? t('Génération du badge...') : t('Télécharger mon badge')}
+          <Download size={17} aria-hidden="true" />{downloadingBadge ? t('Génération du badge...') : t('Télécharger mon badge')}
         </button>
       </div>
       <div className="badge-preview-wrap" aria-label={t('Aperçu du badge personnalisé')}>

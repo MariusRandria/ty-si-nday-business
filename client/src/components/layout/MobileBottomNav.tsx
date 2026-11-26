@@ -20,12 +20,12 @@ type MobileBottomNavProps = {
 }
 
 const agentItems: { id: View; label: string; icon: typeof BarChart3 }[] = [
+  { id: 'community', label: 'Communauté', icon: UsersRound },
   { id: 'collaboration-home', label: 'Prospects', icon: MapPinned },
   { id: 'collaboration-closer-accesses', label: 'Mes accès', icon: BriefcaseBusiness },
   { id: 'collaboration-requests', label: 'Demandes', icon: Inbox },
   { id: 'reports', label: 'Rapports', icon: ClipboardList },
   { id: 'commissions', label: 'Commissions', icon: WalletCards },
-  { id: 'community', label: 'Communauté', icon: UsersRound },
 ]
 
 const adminItems: { id: View; label: string; icon: typeof LayoutDashboard }[] = [

@@ -154,6 +154,38 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
   scrollbar-color: rgba(120, 128, 150, .28) transparent;
 }
 
+.app-shell .sidebar,
+.app-shell .sidebar .main-nav {
+  scrollbar-width: none;
+  scrollbar-color: transparent transparent;
+}
+
+.app-shell .sidebar::-webkit-scrollbar,
+.app-shell .sidebar .main-nav::-webkit-scrollbar {
+  width: 0;
+}
+
+.app-shell .sidebar::-webkit-scrollbar-thumb,
+.app-shell .sidebar .main-nav::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+
+.app-shell .sidebar:hover,
+.app-shell .sidebar:hover .main-nav {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(120, 128, 150, .28) transparent;
+}
+
+.app-shell .sidebar:hover::-webkit-scrollbar,
+.app-shell .sidebar:hover .main-nav::-webkit-scrollbar {
+  width: 3px;
+}
+
+.app-shell .sidebar:hover::-webkit-scrollbar-thumb,
+.app-shell .sidebar:hover .main-nav::-webkit-scrollbar-thumb {
+  background: rgba(120, 128, 150, .28);
+}
+
 .app-shell .sidebar {
   width: 264px;
   flex-basis: 264px;
@@ -2581,6 +2613,178 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
   padding-inline: 13px;
 }
 
+.app-shell .community-comments {
+  gap: 14px;
+  margin-block: 14px;
+  padding: 14px;
+  border-radius: 16px;
+}
+
+.app-shell .community-comment-thread {
+  padding-left: 12px;
+  border-left-color: rgba(117, 83, 232, .24);
+}
+
+.app-shell .community-comment {
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.app-shell .community-comment-avatar {
+  width: 36px;
+  height: 36px;
+  flex-basis: 36px;
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+  font-size: 11px;
+}
+
+.app-shell .community-comment > p {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(30, 27, 75, .04);
+}
+
+.app-shell .community-comment > p > strong {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.app-shell .community-comment > p > span {
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.app-shell .community-comment-links {
+  gap: 12px;
+  margin: 4px 0 10px 48px;
+}
+
+.app-shell .community-comment-links button {
+  min-height: 28px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  transition: background-color .16s ease, color .16s ease;
+}
+
+.app-shell .community-comment-links button:hover {
+  background: var(--color-info-soft);
+  color: var(--color-primary-violet);
+}
+
+.app-shell .community-comment-links small {
+  font-size: 12px;
+}
+
+.app-shell .community-comment-reply {
+  margin: 10px 0 0 40px;
+}
+
+.app-shell .community-comment-reply .community-comment-avatar {
+  width: 30px;
+  height: 30px;
+  flex-basis: 30px;
+}
+
+.app-shell .community-comment-reply > p {
+  padding: 10px 12px;
+  box-shadow: none;
+}
+
+.app-shell .community-comment-actions-trigger {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  transition: background-color .16s ease, color .16s ease;
+}
+
+.app-shell .community-comment-actions-trigger:hover {
+  background: var(--color-info-soft);
+  color: var(--color-primary-violet);
+}
+
+.app-shell .community-reply-form {
+  margin: 8px 0 12px 48px;
+}
+
+.app-shell .community-main-comment {
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.app-shell .community-main-comment input,
+.app-shell .community-reply-form input {
+  min-height: 44px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+@media (max-width: 600px) {
+  .app-shell .community-comments {
+    padding: 12px;
+  }
+
+  .app-shell .community-comment-thread {
+    padding-left: 8px;
+  }
+
+  .app-shell .community-comment {
+    gap: 8px;
+  }
+
+  .app-shell .community-comment-avatar {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+  }
+
+  .app-shell .community-comment > p {
+    padding: 10px 12px;
+  }
+
+  .app-shell .community-comment-links {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    margin-left: 40px;
+  }
+
+  .app-shell .community-comment-reply {
+    margin-left: 24px;
+  }
+
+  .app-shell .community-comment-reply .community-comment-avatar {
+    width: 28px;
+    height: 28px;
+    flex-basis: 28px;
+  }
+
+  .app-shell .community-reply-form {
+    margin-left: 40px;
+  }
+}
+
+.app-shell.theme-dark .community-comment-thread {
+  border-left-color: rgba(164, 154, 255, .3);
+}
+
+.app-shell.theme-dark .community-comment > p {
+  box-shadow: none;
+}
+
 .app-shell .community-offer {
   border-radius: 18px;
   box-shadow: 0 9px 25px rgba(36, 41, 90, .045);
@@ -3947,5 +4151,364 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
   .app-shell.theme-dark .sidebar .logout:hover {
     background: rgba(255, 255, 255, .06);
     color: #fff !important;
+  }
+}
+
+.app-shell .admin-community-table-wrap {
+  max-width: 100%;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(34, 39, 78, .045);
+}
+
+.app-shell .admin-community-table {
+  width: 100%;
+  min-width: 900px;
+  border-collapse: collapse;
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.app-shell .admin-community-table th {
+  padding: 11px 12px;
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: .07em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.app-shell .admin-community-table td {
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.app-shell .admin-community-table tbody tr:not(.admin-community-details-row):hover {
+  background: color-mix(in srgb, var(--color-info-soft) 42%, var(--surface));
+}
+
+.app-shell .admin-community-table tbody tr.is-archived > td {
+  color: var(--muted);
+}
+
+.app-shell .admin-community-table-title {
+  width: 230px;
+}
+
+.app-shell .admin-community-table-title strong {
+  display: block;
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-shell .admin-community-table-title small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.app-shell .admin-community-table-author {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.app-shell .admin-community-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.app-shell .admin-community-statuses span {
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.app-shell .admin-community-statuses .visible {
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.app-shell .admin-community-statuses .archived {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}
+
+.app-shell .admin-community-statuses .author-hidden {
+  background: var(--surface-muted);
+  color: var(--muted);
+}
+
+.app-shell .admin-community-statuses .pinned {
+  background: var(--color-info-soft);
+  color: var(--color-primary-violet);
+}
+
+.app-shell .admin-community-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.app-shell .admin-community-icon-action {
+  display: grid;
+  width: 29px;
+  height: 29px;
+  flex: 0 0 29px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+
+.app-shell .admin-community-icon-action:hover:not(:disabled) {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--color-primary-violet);
+}
+
+.app-shell .admin-community-icon-action.danger:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--color-error) 24%, transparent);
+  background: var(--color-error-soft);
+  color: var(--color-error);
+}
+
+.app-shell .admin-community-icon-action:disabled {
+  cursor: wait;
+  opacity: .48;
+}
+
+.app-shell .admin-community-details-row:hover {
+  background: transparent !important;
+}
+
+.app-shell .admin-community-details-row > td {
+  padding: 0 !important;
+  background: var(--surface-muted);
+}
+
+.app-shell .admin-community-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 260px);
+  align-items: start;
+  gap: 16px;
+  padding: 16px;
+}
+
+.app-shell .admin-community-details h3 {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.app-shell .admin-community-details .section-kicker {
+  margin: 0 0 6px;
+  color: var(--color-primary-violet);
+  font-size: 9px;
+}
+
+.app-shell .admin-community-details-copy {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.app-shell .admin-community-details > .community-post-gallery {
+  min-width: 0;
+  margin: 0;
+}
+
+.app-shell .admin-community-details > .community-post-gallery .community-post-image {
+  max-height: 190px;
+}
+
+.app-shell .admin-community-details > img,
+.app-shell .admin-community-details > video {
+  display: block;
+  width: 100%;
+  max-height: 190px;
+  border-radius: 10px;
+  background: #10121b;
+  object-fit: contain;
+}
+
+.app-shell .ui-modal.admin-community-delete-dialog {
+  width: min(460px, calc(100vw - 28px));
+}
+
+.app-shell .admin-community-delete-dialog .ui-modal-body {
+  padding: 20px 24px;
+}
+
+.app-shell .admin-community-delete-form {
+  display: grid;
+  gap: 15px;
+}
+
+.app-shell .admin-community-delete-form > p:first-child {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.app-shell .admin-community-delete-form blockquote {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--color-error);
+  border-radius: 0 8px 8px 0;
+  background: var(--color-error-soft);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.app-shell .admin-community-delete-form .settings-error {
+  margin: 0;
+}
+
+.app-shell .admin-community-delete-dialog .ui-modal-footer {
+  padding: 12px 24px;
+  border-top: 1px solid var(--line);
+}
+
+.app-shell .admin-community-delete-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+}
+
+.app-shell .admin-community-delete-footer button {
+  min-height: 39px;
+}
+
+@media (max-width: 700px) {
+  .app-shell .admin-community-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-shell .admin-community-details > .community-post-gallery {
+    width: min(100%, 360px);
+  }
+
+  .app-shell .admin-community-details > img,
+  .app-shell .admin-community-details > video {
+    max-width: 360px;
+  }
+
+  .app-shell .admin-community-delete-dialog .ui-modal-body {
+    padding: 18px;
+  }
+
+  .app-shell .admin-community-delete-dialog .ui-modal-footer {
+    padding: 12px 18px;
+  }
+}
+
+.app-shell .admin-community-media-list {
+  display: grid;
+  gap: 7px;
+}
+
+.app-shell .admin-community-media-item {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.app-shell .admin-community-media-position {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-primary-violet) 10%, transparent);
+  color: var(--color-primary-violet);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.app-shell .admin-community-media-name {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.app-shell .admin-community-media-name strong {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-shell .admin-community-media-name small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.app-shell .admin-community-media-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.app-shell .admin-community-media-actions .admin-community-icon-action {
+  width: 30px;
+  height: 30px;
+}
+
+.app-shell .admin-community-media-actions .admin-community-icon-action:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+
+.app-shell.theme-dark .admin-community-media-item {
+  background: #171824;
+}
+
+@media (max-width: 520px) {
+  .app-shell .admin-community-media-item {
+    grid-template-columns: 26px minmax(0, 1fr) auto;
+    gap: 7px;
+    padding: 7px;
+  }
+
+  .app-shell .admin-community-media-actions {
+    gap: 2px;
+  }
+
+  .app-shell .admin-community-media-actions .admin-community-icon-action {
+    width: 27px;
+    height: 27px;
   }
 }

@@ -176,10 +176,10 @@ export default function Topbar({ view, apiOnline, theme, onToggleTheme, user, on
           </>
         ) : (
           <>
+            <button className={view === 'community' ? 'active' : ''} type="button" aria-label={localize('Communauté')} onClick={() => onNavigate('community')}><UsersRound size={23} /></button>
             <button className={view === 'collaboration-home' || view === 'collaboration-detail' ? 'active' : ''} type="button" aria-label={localize('Mes prospects')} onClick={() => onNavigate('collaboration-home')}><MapPinned size={23} /></button>
             <button className={view === 'reports' ? 'active' : ''} type="button" aria-label={localize('Rapports')} onClick={() => onNavigate('reports')}><ClipboardList size={23} /></button>
             <button className={view === 'products' ? 'active' : ''} type="button" aria-label={localize('Produits')} onClick={() => onNavigate('products')}><Grid2X2 size={23} /></button>
-            <button className={view === 'community' ? 'active' : ''} type="button" aria-label={localize('Communauté')} onClick={() => onNavigate('community')}><UsersRound size={23} /></button>
             <button className={view === 'messages' ? 'active' : ''} type="button" aria-label={`${localize('Messages')}${messageUnread > 0 ? `, ${messageUnread} ${localize('non lus')}` : ''}`} onClick={() => onNavigate('messages')}><MessageCircle size={23} />{messageUnread > 0 && <em className="topbar-badge">{messageUnread > 99 ? '99+' : messageUnread}</em>}</button>
           </>
         )}

@@ -8,6 +8,7 @@ import { useI18n } from '../../i18n'
 import { SubscriberBadge } from '../ui/SubscriberBadge'
 
 const navItems: { id: View; label: string; icon: typeof BarChart3 }[] = [
+  { id: 'community', label: 'Communauté', icon: MessagesSquare },
   { id: 'dashboard', label: 'Vue d’ensemble', icon: BarChart3 },
   { id: 'collaboration-home', label: 'Mes prospects', icon: MapPinned },
   { id: 'collaboration-closer-prospects', label: 'Prospects disponibles', icon: MapPinned },
@@ -18,11 +19,10 @@ const navItems: { id: View; label: string; icon: typeof BarChart3 }[] = [
   { id: 'marketplace', label: 'Marketplace', icon: ShoppingBag },
   { id: 'prospects', label: 'Contacts prospects', icon: MapPinned },
   { id: 'subscription', label: 'Badge abonné', icon: BadgeCheck },
-  { id: 'community', label: 'Communauté', icon: MessagesSquare },
   { id: 'messages', label: 'Messages privés', icon: MessagesSquare },
   { id: 'commissions', label: 'Mes commissions', icon: WalletCards },
 ]
-const desktopShortcutItems = new Set<View>(['collaboration-home', 'reports', 'products', 'community', 'messages'])
+const desktopShortcutItems = new Set<View>(['collaboration-home', 'reports', 'products', 'messages'])
 const mobileShortcutItems = new Set<View>(['collaboration-home', 'collaboration-closer-accesses', 'collaboration-requests', 'reports', 'commissions', 'community', 'messages'])
 
 export default function Sidebar({ view, onNavigate, mobileOpen, onMobileClose, user, pendingRequestCount = 0 }: { view: View; onNavigate: (view: View) => void; mobileOpen: boolean; onMobileClose: () => void; user: SessionUser; pendingRequestCount?: number }) {

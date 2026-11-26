@@ -7,6 +7,7 @@ import { env } from '../../config/env.js';
 import { prisma } from '../../lib/prisma.js';
 import { notifyUser } from '../notifications/notifications.service.js';
 import { setNotificationServer } from '../notifications/notifications.gateway.js';
+import type { ContentReactionSummary } from './content-reactions.js';
 
 const messageSchema = z.object({
   conversationId: z.number().int().positive(),
@@ -24,6 +25,7 @@ export type ChatMessageData = {
   deletedAt: Date | null;
   mediaMimeType: string | null;
   mediaUrl: string | null;
+  reactions: ContentReactionSummary[];
 };
 
 type SendAck = (result: { data?: ChatMessageData; error?: string }) => void;
@@ -143,7 +145,7 @@ export function serializeChatMessage(message: {
   deletedAt: Date | null;
   mediaStorageKey: string | null;
   mediaMimeType: string | null;
-}): ChatMessageData {
+}, reactions: ContentReactionSummary[] = []): ChatMessageData {
   return {
     id: message.id,
     conversationId: message.conversationId,
@@ -156,6 +158,7 @@ export function serializeChatMessage(message: {
     mediaUrl: message.mediaStorageKey && message.mediaMimeType
       ? `/api/community/chat/conversations/${message.conversationId}/messages/${message.id}/media`
       : null,
+    reactions,
   };
 }
 
@@ -220,6 +223,11 @@ export function emitChatReadReceipt(recipientId: number, conversationId: number,
 
 export function emitChatMediaMessage(userId: number, message: ChatMessageData) {
   chatIo?.to(`agent:${userId}`).emit('message:new', message);
+}
+
+export function emitChatMessageReactions(userIds: readonly number[], conversationId: number, messageId: number, reactions: ContentReactionSummary[]) {
+  const event = { conversationId, messageId, reactions };
+  for (const userId of userIds) chatIo?.to(`agent:${userId}`).emit('message:reactions', event);
 }
 
 export function attachChatGateway(server: HttpServer) {

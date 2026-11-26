@@ -1,10 +1,13 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import api, { type AdminProduct } from '../../api/client'
 import { notify } from '../../utils/toast'
 import { confirmAction } from '../../utils/confirmation'
 import { LoadingState } from '../../components/ui/LoadingState'
 import { Modal } from '../../components/ui/Modal'
-import { Package, Plus } from 'lucide-react'
+import { FileText, ImagePlus, Package, Plus, Video, X } from 'lucide-react'
+
+const MAX_MEDIA_FILES = 6
+const MAX_MEDIA_FILE_SIZE = 20 * 1024 * 1024
 
 const initialForm: {
   title: string
@@ -39,6 +42,8 @@ const initialForm: {
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<AdminProduct[]>([])
   const [form, setForm] = useState(initialForm)
+  const [mediaFiles, setMediaFiles] = useState<Array<{ file: File; url: string }>>([])
+  const mediaFilesRef = useRef(mediaFiles)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
@@ -46,6 +51,8 @@ export default function AdminProductsPage() {
   const [error, setError] = useState('')
   const [filter, setFilter] = useState('TOUS')
   const [query, setQuery] = useState('')
+
+  useEffect(() => () => mediaFilesRef.current.forEach(({ url }) => URL.revokeObjectURL(url)), [])
 
   async function loadProducts() {
     try { setProducts(await api.adminProducts()); setError('') }
@@ -56,12 +63,40 @@ export default function AdminProductsPage() {
 
   function openCreateModal() {
     setForm({ ...initialForm })
+    clearMediaFiles()
     setError('')
     setCreateOpen(true)
   }
 
+  function clearMediaFiles() {
+    mediaFiles.forEach(({ url }) => URL.revokeObjectURL(url))
+    mediaFilesRef.current = []
+    setMediaFiles([])
+  }
+
   function closeCreateModal() {
-    if (!saving) setCreateOpen(false)
+    if (!saving) {
+      setCreateOpen(false)
+      clearMediaFiles()
+    }
+  }
+
+  function addMediaFiles(event: ChangeEvent<HTMLInputElement>) {
+    const incoming = Array.from(event.currentTarget.files ?? [])
+    event.currentTarget.value = ''
+    if (mediaFilesRef.current.length + incoming.length > MAX_MEDIA_FILES) {
+      setError(`Ajoutez au maximum ${MAX_MEDIA_FILES} fichiers média.`)
+      return
+    }
+    const oversizedFile = incoming.find((file) => file.size > MAX_MEDIA_FILE_SIZE)
+    if (oversizedFile) {
+      setError(`${oversizedFile.name} dépasse la taille maximale de 20 Mo.`)
+      return
+    }
+    setError('')
+    const next = [...mediaFilesRef.current, ...incoming.map((file) => ({ file, url: URL.createObjectURL(file) }))]
+    mediaFilesRef.current = next
+    setMediaFiles(next)
   }
 
   async function createProduct(event: FormEvent<HTMLFormElement>) {
@@ -75,8 +110,9 @@ export default function AdminProductsPage() {
         leadCommissionAmount: Number(form.leadCommissionAmount),
         saleCommissionAmount: Number(form.saleCommissionAmount),
         fullCycleCommissionAmount: Number(form.fullCycleCommissionAmount),
-      })
+      }, mediaFiles.map(({ file }) => file))
       setForm(initialForm)
+      clearMediaFiles()
       setCreateOpen(false)
       await loadProducts()
       notify(form.status === 'PUBLIE' ? 'Produit publié et agents notifiés.' : 'Brouillon enregistré.', 'success')
@@ -161,8 +197,41 @@ export default function AdminProductsPage() {
             <label><span><span><strong>Prospection + vente</strong><small>Agent réalisant tout le cycle</small></span></span><span className="admin-product-input-unit"><input required aria-label="Commission Prospection et vente en ariary" type="number" min="1" step="1" value={form.fullCycleCommissionAmount} onChange={(event) => setForm((current) => ({ ...current, fullCycleCommissionAmount: event.target.value }))} placeholder="150 000" /><b>Ar</b></span></label>
           </div>
         </section>
+        <section className="admin-product-form-section admin-product-media-section">
+          <header><span>03</span><div><h3>Supports de présentation</h3><p>Ajoutez des visuels et documents que les agents pourront montrer aux clients.</p></div></header>
+          <label className="admin-product-media-picker">
+            <input
+              type="file"
+              multiple
+              accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,application/pdf"
+              disabled={saving || mediaFiles.length >= MAX_MEDIA_FILES}
+              onChange={addMediaFiles}
+            />
+            <span className="admin-product-media-picker-icon"><ImagePlus size={21} aria-hidden="true" /></span>
+            <span><strong>Ajouter des fichiers</strong><small>Photos, vidéos de démonstration ou présentation PDF</small></span>
+            <span className="admin-product-media-picker-action">Parcourir</span>
+          </label>
+          <div className="admin-product-media-guidance"><span>JPEG, PNG, WebP, GIF, MP4, WebM ou PDF</span><span>{mediaFiles.length}/{MAX_MEDIA_FILES} fichiers · 20 Mo maximum par fichier</span></div>
+          {mediaFiles.length > 0 && <div className="admin-product-media-list">{mediaFiles.map(({ file, url }, index) => {
+            const isImage = file.type.startsWith('image/')
+            const isVideo = file.type.startsWith('video/')
+            return <article className="admin-product-media-item" key={`${file.name}-${file.lastModified}-${index}`}>
+              <div className="admin-product-media-preview">
+                {isImage ? <img src={url} alt="" /> : isVideo ? <video src={url} muted preload="metadata" /> : <FileText size={22} aria-hidden="true" />}
+                {isVideo && <span><Video size={13} aria-hidden="true" /></span>}
+              </div>
+              <div className="admin-product-media-file"><strong title={file.name}>{file.name}</strong><small>{(file.size / (1024 * 1024)).toFixed(1)} Mo</small></div>
+              <button type="button" className="admin-product-media-remove" aria-label={`Retirer ${file.name}`} disabled={saving} onClick={() => {
+                URL.revokeObjectURL(url)
+                const next = mediaFiles.filter((_, fileIndex) => fileIndex !== index)
+                mediaFilesRef.current = next
+                setMediaFiles(next)
+              }}><X size={15} aria-hidden="true" /></button>
+            </article>
+          })}</div>}
+        </section>
         <section className="admin-product-form-section admin-product-publication-section">
-          <header><span>03</span><div><h3>Publication</h3><p>Choisissez si l’offre est visible immédiatement par les agents.</p></div></header>
+          <header><span>04</span><div><h3>Publication</h3><p>Choisissez si l’offre est visible immédiatement par les agents.</p></div></header>
           <label>Statut de l’offre<select value={form.status} onChange={(event) => { const status = event.target.value as 'BROUILLON' | 'PUBLIE'; setForm((current) => ({ ...current, status })) }}><option value="BROUILLON">Brouillon — publier plus tard</option><option value="PUBLIE">Publier maintenant et notifier les agents</option></select></label>
         </section>
       </form>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, ChevronDown, PackageOpen, Search, SlidersHorizontal, UsersRound, X } from 'lucide-react'
-import api, { type Product } from '../api/client'
+import { ArrowRight, ChevronDown, Download, Eye, FileText, Image as ImageIcon, PackageOpen, Search, SlidersHorizontal, UsersRound, Video, X } from 'lucide-react'
+import api, { type ContentReaction, type Product } from '../api/client'
+import { ContentReactionBar } from '../components/ui/EmojiTools'
 import { Modal } from '../components/ui/Modal'
 import { useI18n } from '../i18n'
 import './ProductsPage.css'
@@ -35,7 +36,26 @@ function getCommissionFilter(value: string): CommissionFilter {
   return value === 'LEAD' || value === 'SALE' || value === 'FULL_CYCLE' ? value : ''
 }
 
-function ProductCard({ product, language, onOpen }: { product: Product; language: string; onOpen: () => void }) {
+function getMediaType(fileUrl: string): 'image' | 'video' | 'pdf' {
+  const extension = fileUrl.split('.').pop()?.toLowerCase()
+  if (['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(extension ?? '')) return 'image'
+  if (['mp4', 'webm'].includes(extension ?? '')) return 'video'
+  return 'pdf'
+}
+
+function ProductCard({
+  product,
+  language,
+  onOpen,
+  onReactionChange,
+  onReactionError,
+}: {
+  product: Product
+  language: string
+  onOpen: () => void
+  onReactionChange: (reactions: ContentReaction[]) => void
+  onReactionError: (message: string) => void
+}) {
   const { t } = useI18n()
   const price = product.priceMode === 'FIXED'
     ? formatAmount(product.price, language, t('À confirmer'))
@@ -53,6 +73,7 @@ function ProductCard({ product, language, onOpen }: { product: Product; language
         <span className={`agent-product-price-badge ${product.priceMode === 'QUOTE' ? 'is-quote' : ''}`}>
           {product.priceMode === 'FIXED' ? t('Prix fixe') : t('Sur devis')}
         </span>
+        {!!product.files?.length && <span className="agent-product-media-count"><ImageIcon size={13} aria-hidden="true" />{product.files.length} {t('supports')}</span>}
       </div>
       <div className="product-body agent-product-card-body">
         <h2>{product.title}</h2>
@@ -72,6 +93,16 @@ function ProductCard({ product, language, onOpen }: { product: Product; language
             <li><span>{t('Vente')}</span><strong>{formatAmount(product.saleCommissionAmount, language, '—')}</strong></li>
             <li><span>{t('Cycle complet')}</span><strong>{formatAmount(product.fullCycleCommissionAmount, language, '—')}</strong></li>
           </ul>
+        </div>
+        <div className="agent-product-card-engagement">
+          <span><Eye size={14} aria-hidden="true" />{product.visitorCount ?? 0} {t((product.visitorCount ?? 0) === 1 ? 'agent unique' : 'agents uniques')}</span>
+          <ContentReactionBar
+            targetType="PRODUCT"
+            targetId={product.id}
+            reactions={product.reactions ?? []}
+            onChange={onReactionChange}
+            onError={onReactionError}
+          />
         </div>
         <button type="button" className="agent-product-card-action" onClick={onOpen}>
           {t('Découvrir la fiche commerciale')} <ArrowRight size={16} aria-hidden="true" />
@@ -94,6 +125,7 @@ export default function ProductsPage() {
   const [selected, setSelected] = useState<Product | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [productActionError, setProductActionError] = useState('')
   const [retryCount, setRetryCount] = useState(0)
   const locale = language === 'en' ? 'en-US' : 'fr-FR'
 
@@ -172,6 +204,22 @@ export default function ProductsPage() {
     setLoading(true)
     setLoadError('')
     setRetryCount((current) => current + 1)
+  }
+  const updateProductReactions = (productId: number, reactions: ContentReaction[]) => {
+    setProductActionError('')
+    setProducts((current) => current.map((product) => product.id === productId ? { ...product, reactions } : product))
+    setSelected((current) => current?.id === productId ? { ...current, reactions } : current)
+  }
+  const openProduct = async (product: Product) => {
+    setSelected(product)
+    setProductActionError('')
+    try {
+      const visitorCount = await api.registerProductView(product.id)
+      setProducts((current) => current.map((item) => item.id === product.id ? { ...item, visitorCount } : item))
+      setSelected((current) => current?.id === product.id ? { ...current, visitorCount } : current)
+    } catch (caught) {
+      setProductActionError(caught instanceof Error ? caught.message : t('Impossible d’enregistrer la visite.'))
+    }
   }
 
   return (
@@ -265,8 +313,16 @@ export default function ProductsPage() {
           : products.length === 0 ? <div className="agent-products-state"><PackageOpen size={28} aria-hidden="true" /><h2>{t('Aucune offre n’est encore disponible.')}</h2><p>{t('Les nouvelles offres publiées par l’administration apparaîtront ici.')}</p></div>
             : filtered.length === 0 ? <div className="agent-products-state"><Search size={26} aria-hidden="true" /><h2>{t('Aucun résultat pour cette recherche.')}</h2><p>{t('Essayez de modifier votre recherche ou vos filtres.')}</p><button type="button" className="outline-button" onClick={clearFilters}>{t('Effacer les filtres')}</button></div>
               : <div className="product-grid agent-product-grid">
-                {filtered.map((product) => <ProductCard key={product.id} product={product} language={language} onOpen={() => setSelected(product)} />)}
+                {filtered.map((product) => <ProductCard
+                  key={product.id}
+                  product={product}
+                  language={language}
+                  onOpen={() => void openProduct(product)}
+                  onReactionChange={(reactions) => updateProductReactions(product.id, reactions)}
+                  onReactionError={setProductActionError}
+                />)}
               </div>}
+      {productActionError && <p className="agent-product-action-error" role="alert">{productActionError}</p>}
 
       <Modal
         open={selected !== null}
@@ -283,6 +339,17 @@ export default function ProductsPage() {
               {selected.sector && <span>{selected.sector}</span>}
               {selected.category && <span>{selected.category}</span>}
             </div>
+            <div className="agent-product-detail-engagement">
+              <span><Eye size={15} aria-hidden="true" />{selected.visitorCount ?? 0} {t((selected.visitorCount ?? 0) === 1 ? 'agent unique' : 'agents uniques')}</span>
+              <ContentReactionBar
+                targetType="PRODUCT"
+                targetId={selected.id}
+                reactions={selected.reactions ?? []}
+                onChange={(reactions) => updateProductReactions(selected.id, reactions)}
+                onError={setProductActionError}
+              />
+            </div>
+            {productActionError && <p className="agent-product-action-error" role="alert">{productActionError}</p>}
             <p>{selected.description}</p>
           </div>
 
@@ -311,6 +378,22 @@ export default function ProductsPage() {
               <article><small>{t('Prospection + vente')}</small><strong>{formatAmount(selected.fullCycleCommissionAmount, language, t('À confirmer'))}</strong><span>{t('Agent réalisant tout le cycle')}</span></article>
             </div>
           </section>
+          {!!selected.files?.length && <section className="agent-product-detail-media">
+            <div className="agent-product-detail-section-heading"><span>04</span><div><h3>{t('Supports de présentation')}</h3><p>{t('Des ressources prêtes à partager avec vos clients.')}</p></div></div>
+            <div className="agent-product-detail-media-grid">
+              {selected.files.map((file) => {
+                const mediaType = getMediaType(file.fileUrl)
+                return <article className={`agent-product-media-card is-${mediaType}`} key={file.id}>
+                  {mediaType === 'image'
+                    ? <a className="agent-product-media-image" href={file.fileUrl} target="_blank" rel="noreferrer" aria-label={`${t('Ouvrir le visuel')} : ${file.fileName}`}><img src={file.fileUrl} alt={file.fileName} loading="lazy" /></a>
+                    : mediaType === 'video'
+                      ? <video src={file.fileUrl} controls preload="metadata" aria-label={file.fileName}>{t('Votre navigateur ne prend pas en charge la lecture vidéo.')}</video>
+                      : <a className="agent-product-media-document" href={file.fileUrl} target="_blank" rel="noreferrer"><span><FileText size={24} aria-hidden="true" /></span><strong>{file.fileName}</strong><small>{t('Présentation PDF')}</small><Download size={17} aria-hidden="true" /></a>}
+                  {mediaType !== 'pdf' && <p title={file.fileName}>{mediaType === 'video' ? <Video size={13} aria-hidden="true" /> : <ImageIcon size={13} aria-hidden="true" />}{file.fileName}</p>}
+                </article>
+              })}
+            </div>
+          </section>}
         </div>}
       </Modal>
     </div>

@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { writeFile, rename, unlink } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import dotenv from 'dotenv'
+import { reportProductKey } from '../src/modules/reports/report-prospect.policy.js'
 
 const testEnvPath = resolve(process.cwd(), '.env.test')
 const loadedTestEnv = dotenv.config({ path: testEnvPath, override: true })
@@ -152,8 +153,8 @@ async function main() {
         })
         await transaction.collaborationProspectHashClaim.createMany({
           data: [
-            { contactType: 'PHONE', contactHash: phoneHash, dealId: deal.id, supplierId: agent.id },
-            { contactType: 'EMAIL', contactHash: emailHash, dealId: deal.id, supplierId: agent.id },
+            { contactType: 'PHONE', contactHash: phoneHash, productKey: reportProductKey(null), dealId: deal.id, supplierId: agent.id },
+            { contactType: 'EMAIL', contactHash: emailHash, productKey: reportProductKey(null), dealId: deal.id, supplierId: agent.id },
           ],
         })
         prospects.push({ label, dealId: deal.id, reportId: report.id, supplierId: agent.id, companyName })

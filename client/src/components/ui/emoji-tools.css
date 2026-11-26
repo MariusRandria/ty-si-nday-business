@@ -1,0 +1,124 @@
+.emoji-picker {
+  position: relative;
+  z-index: 4;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.emoji-picker-trigger {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color .15s ease, border-color .15s ease, background .15s ease;
+}
+
+.emoji-picker-trigger:hover,
+.emoji-picker-trigger[aria-expanded="true"] {
+  border-color: color-mix(in srgb, var(--color-primary-violet) 45%, var(--line));
+  background: color-mix(in srgb, var(--color-primary-violet) 7%, var(--surface));
+  color: var(--color-primary-violet);
+}
+
+.emoji-picker-trigger:focus-visible,
+.emoji-picker-popover button:focus-visible,
+.content-reaction:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-primary-violet) 55%, transparent);
+  outline-offset: 2px;
+}
+
+.emoji-picker-popover {
+  position: fixed;
+  z-index: 12000;
+  display: grid;
+  width: min(220px, calc(100vw - 24px));
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  box-shadow: 0 18px 48px rgba(13, 23, 45, .24);
+  backdrop-filter: blur(16px);
+}
+
+.emoji-picker-popover button {
+  display: grid;
+  min-width: 0;
+  height: 38px;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 22px;
+  cursor: pointer;
+  transition: background .15s ease, transform .15s ease;
+}
+
+.emoji-picker-popover button:hover {
+  background: var(--surface-muted);
+  transform: translateY(-2px) scale(1.08);
+}
+
+.content-reaction-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.content-reaction {
+  display: inline-flex;
+  min-width: 37px;
+  min-height: 29px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, transform .15s ease;
+}
+
+.content-reaction:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--color-primary-violet) 40%, var(--line));
+}
+
+.content-reaction.is-selected {
+  border-color: color-mix(in srgb, var(--color-primary-violet) 48%, var(--line));
+  background: color-mix(in srgb, var(--color-primary-violet) 9%, var(--surface));
+}
+
+.content-reaction span {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.content-reaction small {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.content-reaction:disabled {
+  cursor: wait;
+  opacity: .6;
+}
+
+.theme-dark .emoji-picker-popover {
+  background: var(--surface);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, .45);
+}

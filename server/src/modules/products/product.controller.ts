@@ -3,6 +3,19 @@ import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import type { AuthRequest } from '../auth/auth.middleware.js';
 import { notifyUser } from '../notifications/notifications.service.js';
+import {
+  contentReactionTargetKey,
+  getContentReactionSummaries,
+  isCommunityReactionEmoji,
+  removeContentReaction,
+  setContentReaction,
+} from '../community/content-reactions.js';
+import {
+  persistProductMedia,
+  ProductMediaValidationError,
+  removePersistedProductMedia,
+  type ProductMediaInput,
+} from './product-media.js';
 
 const productSchema = z.object({
   title: z.string().trim().min(2).max(200),
@@ -42,22 +55,90 @@ function serializeProduct<T extends {
   };
 }
 
-export async function listProducts(_request: Request, response: Response) {
+export async function listProducts(request: AuthRequest, response: Response) {
   const products = await prisma.product.findMany({
     where: { status: 'PUBLIE' },
     orderBy: { createdAt: 'desc' },
-    include: { files: true },
+    include: {
+      files: { orderBy: { id: 'asc' } },
+      _count: { select: { views: true } },
+    },
+  });
+  const reactions = await getContentReactionSummaries(
+    products.map(({ id }) => ({ targetType: 'PRODUCT' as const, targetId: id })),
+    request.user!.id,
+  );
+  response.json({
+    data: products.map(({ _count, ...product }) => ({
+      ...serializeProduct(product),
+      visitorCount: _count.views,
+      reactions: reactions.get(contentReactionTargetKey({ targetType: 'PRODUCT', targetId: product.id })) ?? [],
+    })),
+  });
+}
+
+export async function registerProductView(request: AuthRequest, response: Response) {
+  const productId = Number(request.params.id);
+  if (!Number.isInteger(productId) || productId < 1) { response.status(400).json({ error: 'Identifiant de produit invalide.' }); return; }
+  const product = await prisma.product.findFirst({
+    where: { id: productId, status: 'PUBLIE' },
+    select: { id: true },
+  });
+  if (!product) { response.status(404).json({ error: 'Produit introuvable.' }); return; }
+  await prisma.productView.upsert({
+    where: { productId_userId: { productId, userId: request.user!.id } },
+    update: {},
+    create: { productId, userId: request.user!.id },
+  });
+  const visitorCount = await prisma.productView.count({ where: { productId } });
+  response.json({ data: { visitorCount } });
+}
+
+export async function updateProductReaction(request: AuthRequest, response: Response) {
+  const productId = Number(request.params.id);
+  const emoji = request.body?.emoji;
+  if (!Number.isInteger(productId) || productId < 1 || !isCommunityReactionEmoji(emoji)) {
+    response.status(400).json({ error: 'Réaction ou produit invalide.' });
+    return;
+  }
+  const product = await prisma.product.findFirst({
+    where: { id: productId, status: 'PUBLIE' },
+    select: { id: true },
+  });
+  if (!product) { response.status(404).json({ error: 'Produit introuvable.' }); return; }
+  const reactions = await setContentReaction({ targetType: 'PRODUCT', targetId: productId }, request.user!.id, emoji);
+  response.json({ data: { reactions } });
+}
+
+export async function removeProductReaction(request: AuthRequest, response: Response) {
+  const productId = Number(request.params.id);
+  if (!Number.isInteger(productId) || productId < 1) { response.status(400).json({ error: 'Identifiant de produit invalide.' }); return; }
+  const product = await prisma.product.findFirst({
+    where: { id: productId, status: 'PUBLIE' },
+    select: { id: true },
+  });
+  if (!product) { response.status(404).json({ error: 'Produit introuvable.' }); return; }
+  const reactions = await removeContentReaction({ targetType: 'PRODUCT', targetId: productId }, request.user!.id);
+  response.json({ data: { reactions } });
+}
+
+export async function listAdminProducts(_request: Request, response: Response) {
+  const products = await prisma.product.findMany({
+    orderBy: { updatedAt: 'desc' },
+    include: { files: { orderBy: { id: 'asc' } } },
   });
   response.json({ data: products.map(serializeProduct) });
 }
 
-export async function listAdminProducts(_request: Request, response: Response) {
-  const products = await prisma.product.findMany({ orderBy: { updatedAt: 'desc' } });
-  response.json({ data: products.map(serializeProduct) });
-}
-
 export async function createProduct(request: AuthRequest, response: Response) {
-  const result = productSchema.safeParse(request.body);
+  const requestBody = request.is('multipart/form-data') ? {
+    ...request.body,
+    price: request.body.price === '' ? null : Number(request.body.price),
+    leadCommissionAmount: Number(request.body.leadCommissionAmount),
+    saleCommissionAmount: Number(request.body.saleCommissionAmount),
+    fullCycleCommissionAmount: Number(request.body.fullCycleCommissionAmount),
+  } : request.body;
+  const result = productSchema.safeParse(requestBody);
   if (!result.success) { response.status(400).json({ error: 'Informations du produit invalides', details: result.error.flatten() }); return; }
   const {
     leadCommissionAmount,
@@ -69,18 +150,48 @@ export async function createProduct(request: AuthRequest, response: Response) {
   let slug = slugBase;
   let suffix = 2;
   while (await prisma.product.findUnique({ where: { slug }, select: { id: true } })) slug = `${slugBase}-${suffix++}`;
-  const product = await prisma.product.create({
-    data: {
-      ...productInput,
-      price: productInput.price === null ? null : BigInt(productInput.price),
-      leadCommissionAmount: BigInt(leadCommissionAmount),
-      saleCommissionAmount: BigInt(saleCommissionAmount),
-      fullCycleCommissionAmount: BigInt(fullCycleCommissionAmount),
-      slug,
-      createdBy: request.user!.id,
-      publishedAt: result.data.status === 'PUBLIE' ? new Date() : null,
-    },
-  });
+  const uploadedFiles = Array.isArray(request.files) ? request.files as ProductMediaInput[] : [];
+  let persistedFiles: Awaited<ReturnType<typeof persistProductMedia>> = [];
+  let product;
+  try {
+    persistedFiles = await persistProductMedia(uploadedFiles);
+    product = await prisma.$transaction(async (transaction) => {
+      const created = await transaction.product.create({
+        data: {
+          ...productInput,
+          price: productInput.price === null ? null : BigInt(productInput.price),
+          leadCommissionAmount: BigInt(leadCommissionAmount),
+          saleCommissionAmount: BigInt(saleCommissionAmount),
+          fullCycleCommissionAmount: BigInt(fullCycleCommissionAmount),
+          slug,
+          createdBy: request.user!.id,
+          publishedAt: result.data.status === 'PUBLIE' ? new Date() : null,
+        },
+      });
+      if (persistedFiles.length) {
+        await transaction.productFile.createMany({
+          data: persistedFiles.map(({ fileUrl, fileName }) => ({ productId: created.id, fileUrl, fileName })),
+        });
+      }
+      return transaction.product.findUniqueOrThrow({
+        where: { id: created.id },
+        include: { files: { orderBy: { id: 'asc' } } },
+      });
+    });
+  } catch (error) {
+    if (persistedFiles.length) {
+      try {
+        await removePersistedProductMedia(persistedFiles);
+      } catch (cleanupError) {
+        console.error('Failed to clean up product media after product creation failed:', cleanupError);
+      }
+    }
+    if (error instanceof ProductMediaValidationError) {
+      response.status(400).json({ error: error.message });
+      return;
+    }
+    throw error;
+  }
   if (product.status === 'PUBLIE') await notifyAgents(product.id, product.title, product.createdBy);
   response.status(201).json({ data: serializeProduct(product) });
 }
@@ -91,7 +202,11 @@ export async function updateProductStatus(request: AuthRequest, response: Respon
   if (!Number.isInteger(id) || id < 1 || !status.success) { response.status(400).json({ error: 'Identifiant ou statut invalide' }); return; }
   const existing = await prisma.product.findUnique({ where: { id } });
   if (!existing) { response.status(404).json({ error: 'Produit introuvable' }); return; }
-  const product = await prisma.product.update({ where: { id }, data: { status: status.data, publishedAt: status.data === 'PUBLIE' ? existing.publishedAt ?? new Date() : null } });
+  const product = await prisma.product.update({
+    where: { id },
+    data: { status: status.data, publishedAt: status.data === 'PUBLIE' ? existing.publishedAt ?? new Date() : null },
+    include: { files: { orderBy: { id: 'asc' } } },
+  });
   if (status.data === 'PUBLIE' && existing.status !== 'PUBLIE') await notifyAgents(product.id, product.title, product.createdBy);
   response.json({ data: serializeProduct(product) });
 }

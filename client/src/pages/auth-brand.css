@@ -28,8 +28,73 @@
   background: radial-gradient(ellipse at 50% 45%, #fff 0%, #faf8ff 65%, #f1edfa 100%);
 }
 
-.auth-admin .auth-visual {
-  background: radial-gradient(ellipse at 50% 45%, #fff 0%, #faf8ff 65%, #f1edfa 100%);
+.auth-login-page .auth-visual {
+  position: relative;
+  grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr);
+  align-items: center;
+  gap: clamp(1.25rem, 2vw, 2rem);
+  padding: clamp(1.5rem, 2.5vw, 2rem);
+  background:
+    radial-gradient(ellipse at 72% 45%, rgba(117, 83, 232, .1), transparent 42%),
+    linear-gradient(145deg, #fff 0%, #faf9fc 100%);
+}
+
+.auth-login-page .auth-visual-copy {
+  position: relative;
+  z-index: 1;
+  align-self: end;
+  flex: initial;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 0;
+  margin-bottom: clamp(1.5rem, 7vh, 5rem);
+  padding: 0;
+}
+
+.auth-login-page .auth-visual-eyebrow {
+  display: block;
+  margin-bottom: var(--ds-space-4);
+  color: var(--ds-color-brand-primary);
+  font-size: var(--ds-font-size-sm);
+  font-weight: var(--ds-font-weight-bold);
+  letter-spacing: .12em;
+  line-height: var(--ds-line-height-compact);
+  text-transform: uppercase;
+}
+
+.auth-login-page .auth-visual-title {
+  max-width: 100%;
+  margin: 0;
+  color: var(--ds-color-text-primary);
+  font-family: var(--ds-font-display);
+  font-size: clamp(1.5rem, 2.2vw, 2rem);
+  font-weight: var(--ds-font-weight-display);
+  letter-spacing: -.035em;
+  line-height: 1.08;
+}
+
+.auth-login-page .auth-visual-title span {
+  color: var(--ds-color-brand-primary);
+}
+
+.auth-login-page .auth-visual-copy .auth-visual-description {
+  max-width: 28ch;
+  margin: var(--ds-space-5) 0 0;
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-font-size-body);
+  line-height: var(--ds-line-height-body);
+}
+
+.auth-login-page .auth-visual-art {
+  width: min(100%, 520px);
+  max-height: min(82vh, 760px);
+  aspect-ratio: 2 / 3;
+  justify-self: end;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, .75);
+  border-radius: var(--ds-radius-modal);
+  background: var(--ds-color-surface-muted);
+  box-shadow: var(--ds-shadow-3);
 }
 
 .auth-visual-image {
@@ -40,6 +105,10 @@
   height: 100%;
   object-fit: contain;
   object-position: center;
+}
+
+.auth-login-page .auth-visual-image {
+  object-fit: cover;
 }
 
 .auth-kicker {
@@ -408,9 +477,11 @@
   background: #111622;
 }
 
-.theme-dark .auth-visual {
+.theme-dark .auth-login-page .auth-visual {
   border-color: rgba(255, 255, 255, .1);
-  background: radial-gradient(ellipse at 50% 45%, #fff 0%, #faf8ff 65%, #f1edfa 100%);
+  background:
+    radial-gradient(ellipse at 72% 45%, rgba(117, 83, 232, .1), transparent 42%),
+    linear-gradient(145deg, #fff 0%, #faf9fc 100%);
 }
 
 .theme-dark .auth-card {
@@ -494,6 +565,40 @@
     border-bottom: 1px solid #e8e4f2;
   }
 
+  .auth-login-page .auth-visual {
+    grid-template-columns: minmax(0, 1fr) minmax(0, .78fr);
+    align-items: center;
+    gap: var(--ds-space-3);
+    padding: .75rem 1.25rem;
+  }
+
+  .auth-login-page .auth-visual-copy {
+    align-self: center;
+    margin: 0;
+  }
+
+  .auth-login-page .auth-visual-eyebrow {
+    margin-bottom: var(--ds-space-2);
+    font-size: var(--ds-font-size-micro);
+  }
+
+  .auth-login-page .auth-visual-title {
+    font-size: clamp(1.4rem, 4vw, 2rem);
+  }
+
+  .auth-login-page .auth-visual-description {
+    display: none;
+  }
+
+  .auth-login-page .auth-visual-art {
+    width: min(100%, 180px);
+    height: 100%;
+    max-height: none;
+    aspect-ratio: auto;
+    border-radius: var(--ds-radius-control);
+    transform: none;
+  }
+
   .auth-panel {
     min-height: 0;
     flex: 1 1 0;
@@ -511,6 +616,24 @@
     min-height: 150px;
     height: 150px;
     flex-basis: 150px;
+  }
+
+  .auth-login-page .auth-visual {
+    gap: var(--ds-space-2);
+    padding: .6rem .8rem;
+  }
+
+  .auth-login-page .auth-visual-eyebrow {
+    display: none;
+  }
+
+  .auth-login-page .auth-visual-title {
+    font-size: clamp(1.15rem, 5vw, 1.55rem);
+    line-height: 1.08;
+  }
+
+  .auth-login-page .auth-visual-art {
+    width: min(100%, 140px);
   }
 
   .auth-panel {

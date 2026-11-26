@@ -7,6 +7,7 @@ import { Archive, ArchiveRestore, ArrowLeft, AudioLines, Check, CheckCheck, Circ
 import { SubscriberBadge } from '../components/ui/SubscriberBadge'
 import { AgentPresenceDot, AgentPresenceStatus } from '../components/ui/AgentPresence'
 import { useAgentPresence } from '../components/ui/AgentPresenceContext'
+import { ContentReactionBar, EmojiPicker } from '../components/ui/EmojiTools'
 
 function nameOf(agent: CommunityAuthor) {
   return agent.agentProfile
@@ -219,7 +220,7 @@ function ChatMedia({ message }: { message: ChatMessage }) {
     : <img className="chat-image" src={mediaUrl} alt={t('Image envoyée dans le chat')} loading="lazy" />
 }
 
-export default function CommunityChat({ currentUserId, initialConversationId }: { currentUserId: number; initialConversationId?: number }) {
+export default function CommunityChat({ currentUserId, initialConversationId, initialAgentId }: { currentUserId: number; initialConversationId?: number; initialAgentId?: number }) {
   const { t, language } = useI18n()
   const [agents, setAgents] = useState<ChatAgent[]>([])
   const [conversations, setConversations] = useState<ChatConversation[]>([])
@@ -254,6 +255,7 @@ export default function CommunityChat({ currentUserId, initialConversationId }: 
   const socketRef = useRef<Socket | null>(null)
   const activeIdRef = useRef<number | null>(null)
   const conversationsRef = useRef<ChatConversation[]>([])
+  const initialAgentHandledRef = useRef<number | null>(null)
   const endRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const agentSearchRef = useRef<HTMLInputElement>(null)
@@ -857,6 +859,15 @@ export default function CommunityChat({ currentUserId, initialConversationId }: 
         })
       }
     })
+    socket.on('message:reactions', (event: { conversationId: number; messageId: number; reactions: NonNullable<ChatMessage['reactions']> }) => {
+      setMessages((current) => current.map((message) => message.id === event.messageId
+        ? { ...message, reactions: event.reactions }
+        : message))
+      setConversations((current) => current.map((conversation) => conversation.id === event.conversationId
+        && conversation.lastMessage?.id === event.messageId
+        ? { ...conversation, lastMessage: { ...conversation.lastMessage, reactions: event.reactions } }
+        : conversation))
+    })
     socket.on('message:read', (event: { conversationId: number; readerId: number; readAt: string }) => {
       if (!Number.isSafeInteger(event.conversationId) || !Number.isSafeInteger(event.readerId) || typeof event.readAt !== 'string') return
       const readAt = new Date(event.readAt)
@@ -947,17 +958,35 @@ export default function CommunityChat({ currentUserId, initialConversationId }: 
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages, activeId])
 
+  async function beginConversation(agentId: number) {
+    const conversationId = await api.startCommunityChat(agentId)
+    const updatedConversations = await api.communityChatConversations()
+    return { conversationId, updatedConversations }
+  }
+
   async function openAgent(agentId: number) {
-    setAgentPickerOpen(false)
-    setError('')
     try {
-      const conversationId = await api.startCommunityChat(agentId)
-      setConversations(await api.communityChatConversations())
+      const { conversationId, updatedConversations } = await beginConversation(agentId)
+      setError('')
+      setConversations(updatedConversations)
       setActiveId(conversationId)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Impossible de démarrer la conversation.')
     }
   }
+
+  useEffect(() => {
+    if (initialAgentId == null || loading || initialAgentHandledRef.current === initialAgentId) return
+    initialAgentHandledRef.current = initialAgentId
+    if (initialAgentId === currentUserId) return
+    void beginConversation(initialAgentId)
+      .then(({ conversationId, updatedConversations }) => {
+        setError('')
+        setConversations(updatedConversations)
+        setActiveId(conversationId)
+      })
+      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'Impossible de démarrer la conversation.'))
+  }, [initialAgentId, loading, currentUserId])
 
   async function toggleActiveConversationArchive() {
     if (!activeConversation || conversationActionBusy) return
@@ -1228,10 +1257,6 @@ export default function CommunityChat({ currentUserId, initialConversationId }: 
   })
 
   return <section className="chat-page">
-    <header className="chat-heading">
-      <div><span className="section-kicker">{t('ESPACE AGENT')}</span><h2>{t('Messages privés')}</h2><p>{t('Échangez directement et en toute confidentialité avec les autres agents.')}</p></div>
-      <span className={socketConnected ? 'chat-live online' : 'chat-live'}><i /> {t(socketConnected ? 'Chat en direct' : 'Connexion…')}</span>
-    </header>
     {error && <p className="form-error chat-error" role="alert">{t(error)}</p>}
     <div className={`chat-workspace ${activeId !== null ? 'conversation-open' : ''}`}>
       <aside className="chat-contacts">
@@ -1302,6 +1327,20 @@ export default function CommunityChat({ currentUserId, initialConversationId }: 
                   : <>
                     {message.mediaUrl && <ChatMedia message={message} />}
                     {message.content && <CallLogMessage content={message.content} />}
+                    <ContentReactionBar
+                      targetType="MESSAGE"
+                      targetId={message.id}
+                      conversationId={message.conversationId}
+                      reactions={message.reactions ?? []}
+                      onChange={(reactions) => {
+                        setMessages((current) => current.map((item) => item.id === message.id ? { ...item, reactions } : item))
+                        setConversations((current) => current.map((conversation) => conversation.id === message.conversationId
+                          && conversation.lastMessage?.id === message.id
+                          ? { ...conversation, lastMessage: { ...conversation.lastMessage, reactions } }
+                          : conversation))
+                      }}
+                      onError={setError}
+                    />
                   </>}
                 <div className="chat-message-meta">
                   <time>{timeOf(message.createdAt, language)}</time>
@@ -1323,6 +1362,7 @@ export default function CommunityChat({ currentUserId, initialConversationId }: 
             <input ref={fileInputRef} className="chat-file-input" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,audio/webm,audio/ogg,audio/mp4,audio/mpeg,audio/wav,audio/aac,audio/flac" onChange={(event) => void selectChatMedia(event.target.files?.[0])} />
             <button className="chat-tool-button" type="button" aria-label={t('Joindre une image, vidéo ou audio')} title={t('Joindre une image, vidéo ou fichier audio')} disabled={recording || sending} onClick={() => fileInputRef.current?.click()}><Paperclip size={21} /></button>
             <button className={`chat-tool-button chat-voice-button ${recording ? 'recording' : ''}`} type="button" aria-label={t(recording ? 'Arrêter le message vocal' : 'Enregistrer un message vocal')} title={t(recording ? 'Arrêter l’enregistrement' : startingRecording ? 'Demande d’accès au microphone…' : 'Enregistrer un message vocal')} disabled={sending || startingRecording || (!!attachment && !recording)} onClick={() => recording ? stopVoiceRecording() : void startVoiceRecording()}>{recording ? <Square size={19} /> : <Mic size={21} />}</button>
+            <EmojiPicker label={t('Ajouter un emoji')} onSelect={(emoji) => setDraft((current) => `${current}${emoji}`)} />
             <input value={draft} onChange={(event) => setDraft(event.target.value)} disabled={recording} maxLength={2000} placeholder={t(attachment ? 'Ajouter une légende…' : recording ? 'Enregistrement vocal…' : 'Écrire un message privé…')} aria-label={t(attachment ? 'Ajouter une légende au média' : 'Écrire un message privé')} />
             <button className="chat-send-button" type="submit" disabled={(!draft.trim() && !attachment) || sending || recording} aria-label={t(attachment ? 'Envoyer le média' : 'Envoyer le message')}>{sending ? '…' : <Send size={19} />}</button>
           </form>
@@ -1342,7 +1382,7 @@ export default function CommunityChat({ currentUserId, initialConversationId }: 
         <div className="chat-agent-picker-list">
           {filteredAgents.map((agent) => {
             const name = nameOf(agent)
-            return <button type="button" key={agent.id} className="chat-contact" onClick={() => void openAgent(agent.id)}>
+            return <button type="button" key={agent.id} className="chat-contact" onClick={() => { setAgentPickerOpen(false); setError(''); void openAgent(agent.id) }}>
               <span className="chat-avatar" aria-hidden="true">{avatarContent(agent, name)}<AgentPresenceDot userId={agent.id} lastActiveAt={agent.lastActiveAt} /></span><span className="chat-contact-copy"><strong><span>{name}</span>{agent.isSubscriber && <SubscriberBadge />}</strong><small>{agent.agentProfile?.city || t('Agent actif')}</small><AgentPresenceStatus userId={agent.id} lastActiveAt={agent.lastActiveAt} /></span><span className="chat-start" aria-hidden="true">＋</span>
             </button>
           })}

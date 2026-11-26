@@ -21,10 +21,12 @@ import {
   Video,
   X,
 } from 'lucide-react'
-import api, { type CollaborationPendingAccessRequest, type CommunityAuthor, type CommunityFeed, type CommunityPost } from '../api/client'
+import api, { type CollaborationPendingAccessRequest, type CommunityAuthor, type CommunityFeed, type CommunityPost, type ContentReaction } from '../api/client'
 import { CommunityOfficialBadge } from '../components/ui/CommunityOfficialBadge'
 import { SubscriberBadge } from '../components/ui/SubscriberBadge'
 import { AgentPresenceDot } from '../components/ui/AgentPresence'
+import { ContentReactionBar, EmojiPicker } from '../components/ui/EmojiTools'
+import { CommunityPostGallery } from '../components/CommunityPostGallery'
 import { useI18n } from '../i18n'
 import { formatAntananarivoDate } from '../utils/collaboration-ui'
 
@@ -65,17 +67,13 @@ function safeComments(comments?: CommunityPost['comments']) {
   return Array.isArray(comments) ? comments : []
 }
 
-function isCommunityVideo(url: string) {
-  return /\.(mp4|webm)(?:$|[?#])/i.test(url)
-}
-
 function normalizeSearchText(value: string) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr')
 }
 
 type CommunitySearchData = { query: string; posts: CommunityPost[]; hasMore: boolean; error?: string }
 
-export default function CommunityPage({ onOpenChat, onOpenAccessRequests, focusPostId, currentUserId }: { onOpenChat: () => void; onOpenAccessRequests: () => void; focusPostId?: number; currentUserId: number }) {
+export default function CommunityPage({ onOpenChat, onOpenAccessRequests, focusPostId, currentUserId }: { onOpenChat: (agentId?: number) => void; onOpenAccessRequests: () => void; focusPostId?: number; currentUserId: number }) {
   const { t, language } = useI18n()
   const [feed, setFeed] = useState<CommunityFeed>({ posts: [], offers: [] })
   const [accessRequests, setAccessRequests] = useState<CollaborationPendingAccessRequest[]>([])
@@ -100,6 +98,7 @@ export default function CommunityPage({ onOpenChat, onOpenAccessRequests, focusP
   const [category, setCategory] = useState<'Discussion' | 'Question' | 'Astuce'>('Discussion')
   const [saving, setSaving] = useState(false)
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({})
+  const [expandedCommentPosts, setExpandedCommentPosts] = useState<Set<number>>(() => new Set())
   const [pendingCommentIds, setPendingCommentIds] = useState<Set<string>>(() => new Set())
   const [replyingTo, setReplyingTo] = useState<{ postId: number; commentId: number } | null>(null)
   const [pendingLikeIds, setPendingLikeIds] = useState<Set<number>>(() => new Set())
@@ -292,6 +291,19 @@ export default function CommunityPage({ onOpenChat, onOpenAccessRequests, focusP
     setMedia(file)
   }
 
+  function togglePostComments(postId: number) {
+    const opening = !expandedCommentPosts.has(postId)
+    setExpandedCommentPosts((current) => {
+      const next = new Set(current)
+      if (next.has(postId)) next.delete(postId)
+      else next.add(postId)
+      return next
+    })
+    if (opening) {
+      requestAnimationFrame(() => document.getElementById(`community-comment-input-${postId}`)?.focus())
+    }
+  }
+
   async function comment(postId: number, parentCommentId: number | null = null) {
     const key = commentKey(postId, parentCommentId)
     const text = commentDrafts[key]?.trim()
@@ -305,6 +317,21 @@ export default function CommunityPage({ onOpenChat, onOpenAccessRequests, focusP
       if (parentCommentId !== null) setReplyingTo(null)
     } catch (caught) { setError(caught instanceof Error ? caught.message : 'Impossible d’ajouter le commentaire.') }
     finally { setPendingCommentIds((current) => { const next = new Set(current); next.delete(key); return next }) }
+  }
+
+  function updateReactionSummaries(postId: number, targetType: 'POST' | 'COMMENT', targetId: number, reactions: ContentReaction[]) {
+    const updatePosts = (posts: CommunityPost[]) => posts.map((post) => {
+      if (post.id !== postId) return post
+      return targetType === 'POST'
+        ? { ...post, reactions }
+        : { ...post, comments: post.comments.map((item) => item.id === targetId ? { ...item, reactions } : item) }
+    })
+    setFeed((current) => ({ ...current, posts: updatePosts(current.posts) }))
+    setCommunitySearchData((current) => current ? { ...current, posts: updatePosts(current.posts) } : current)
+  }
+
+  function appendCommentEmoji(key: string, emoji: string) {
+    setCommentDrafts((current) => ({ ...current, [key]: `${current[key] ?? ''}${emoji}` }))
   }
 
   function startPostEdit(post: CommunityPost) {
@@ -458,7 +485,7 @@ export default function CommunityPage({ onOpenChat, onOpenAccessRequests, focusP
   return <>
     <section className="community-hero">
       <div className="community-hero-visual" aria-hidden="true"><img src="/community-hero.png" alt="" fetchPriority="high" /></div>
-      <div className="community-hero-copy"><span className="community-hero-kicker">{t('COMMUNAUTÉ TY SY NDAY')}</span><h1>{t('Partageons, grandissons')}<br />{t('ensemble.')}</h1><p>{t('Échangez avec les agents, partagez vos réussites et découvrez les opportunités de notre réseau.')}</p><button type="button" className="community-hero-button" onClick={onOpenChat}><MessageCircle size={17} aria-hidden="true" /> {t('Écrire à un agent')} <ArrowRight size={16} aria-hidden="true" /></button></div>
+      <div className="community-hero-copy"><span className="community-hero-kicker">{t('COMMUNAUTÉ TY SY NDAY')}</span><h1>{t('Partageons, grandissons')}<br />{t('ensemble.')}</h1><p>{t('Échangez avec les agents, partagez vos réussites et découvrez les opportunités de notre réseau.')}</p><button type="button" className="community-hero-button" onClick={() => onOpenChat()}><MessageCircle size={17} aria-hidden="true" /> {t('Écrire à un agent')} <ArrowRight size={16} aria-hidden="true" /></button></div>
       <div className="community-hero-stats"><span><strong>{feed.posts.length}</strong> {t('échanges')}</span><i /> <span><strong>{feed.offers.length}</strong> {t('offres actives')}</span></div>
     </section>
     <div className="community-body-layout">
@@ -478,7 +505,7 @@ export default function CommunityPage({ onOpenChat, onOpenAccessRequests, focusP
       <button type="button" className={filter === 'ALL' ? 'community-filter active' : 'community-filter'} onClick={() => setFilter('ALL')}>{t('Tout le forum')}</button>
       <button type="button" className={filter === 'DISCUSSIONS' ? 'community-filter active' : 'community-filter'} onClick={() => setFilter('DISCUSSIONS')}>{t('Discussions')}</button>
       <button type="button" className={filter === 'OFFERS' ? 'community-filter active' : 'community-filter'} onClick={() => setFilter('OFFERS')}>{t('Offres catalogue')} <span>{feed.offers.length}</span></button>
-      <button type="button" className="community-chat-shortcut" onClick={onOpenChat}><MessageCircle size={16} aria-hidden="true" /> {t('Messages privés')} <ArrowRight size={15} aria-hidden="true" /></button>
+      <button type="button" className="community-chat-shortcut" onClick={() => onOpenChat()}><MessageCircle size={16} aria-hidden="true" /> {t('Messages privés')} <ArrowRight size={15} aria-hidden="true" /></button>
     </div>
     {communitySearchData?.query === normalizedSearch && communitySearchData.error && <p className="form-error community-error" role="alert">{t(communitySearchData.error)}</p>}
     {error && <p className="form-error community-error" role="alert">{t(error)}</p>}
@@ -508,22 +535,29 @@ export default function CommunityPage({ onOpenChat, onOpenAccessRequests, focusP
           </header>
           {post.isAuthorHidden && <p className="community-hidden-notice"><EyeOff size={14} /> {t('Publication masquée pour les autres agents. Vous seul pouvez la voir.')}</p>}
           {editingPostId === post.id ? <form className="community-inline-edit" onSubmit={(event) => void savePostEdit(event, post.id)}>
-            <label>{t('Titre')}<input required minLength={3} maxLength={200} value={editPostTitle} onChange={(event) => setEditPostTitle(event.target.value)} /></label>
-            <label>{t('Contenu')}<textarea required maxLength={3000} value={editPostContent} onChange={(event) => setEditPostContent(event.target.value)} /></label>
+            <label>{t('Titre')}<input required minLength={3} maxLength={200} value={editPostTitle} onChange={(event) => setEditPostTitle(event.target.value)} /><EmojiPicker label={t('Ajouter un emoji')} onSelect={(emoji) => setEditPostTitle((current) => `${current}${emoji}`)} /></label>
+            <label>{t('Contenu')}<textarea required maxLength={3000} value={editPostContent} onChange={(event) => setEditPostContent(event.target.value)} /><EmojiPicker label={t('Ajouter un emoji')} onSelect={(emoji) => setEditPostContent((current) => `${current}${emoji}`)} /></label>
             <label>{t('Catégorie')}<select value={editPostCategory} onChange={(event) => setEditPostCategory(event.target.value as typeof editPostCategory)}><option value="Discussion">{t('Discussion')}</option><option value="Question">{t('Question')}</option><option value="Astuce">{t('Astuce')}</option></select></label>
             <div className="community-inline-edit-actions"><button type="submit" className="outline-button compact" disabled={postBusy || !editPostTitle.trim() || !editPostContent.trim()}><Save size={14} /> {postBusy ? t('Enregistrement…') : t('Enregistrer')}</button><button type="button" className="outline-button compact" onClick={() => setEditingPostId(null)}>{t('Annuler')}</button></div>
           </form> : <><h3>{post.title}</h3><p className="community-post-content">{post.content}</p></>}
-          {post.imageUrl && (isCommunityVideo(post.imageUrl)
-            ? <video className="community-post-image community-post-video" src={post.imageUrl} controls preload="metadata" playsInline aria-label={`${t('Vidéo publiée avec')} « ${post.title} »`} />
-            : <img className="community-post-image" src={post.imageUrl} alt={`${t('Photo publiée avec')} « ${post.title} »`} loading="lazy" />)}
+          <CommunityPostGallery media={post.media} imageUrl={post.imageUrl} title={post.title} />
+          <ContentReactionBar
+            targetType="POST"
+            targetId={post.id}
+            reactions={post.reactions ?? []}
+            disabled={post.isAuthorHidden}
+            onChange={(reactions) => updateReactionSummaries(post.id, 'POST', post.id, reactions)}
+            onError={setError}
+          />
           <div className="community-post-summary"><span><Heart size={14} aria-hidden="true" /> {post.likesCount ?? 0} {t((post.likesCount ?? 0) === 1 ? 'réaction' : 'réactions')}</span><span>{comments.length} {t(comments.length === 1 ? 'commentaire' : 'commentaires')}</span></div>
-          <div className="community-post-actions"><button type="button" className={post.likedByMe ? 'like-button liked' : 'like-button'} onClick={() => void toggleLike(post)} aria-pressed={post.likedByMe} disabled={post.isAuthorHidden || pendingLikeIds.has(post.id)}><Heart size={17} fill={post.likedByMe ? 'currentColor' : 'none'} aria-hidden="true" /> {t('J’aime')}</button><button type="button" className="like-button" onClick={() => document.getElementById(`community-comment-input-${post.id}`)?.focus()} disabled={post.isAuthorHidden}><MessageCircle size={17} aria-hidden="true" /> {t('Commenter')}</button><button type="button" className="like-button" onClick={onOpenChat}><Send size={17} aria-hidden="true" /> {t('Message')}</button></div>
-          <div className="community-comments" aria-live="polite" hidden={comments.length === 0}>
+          <div className="community-post-actions"><button type="button" className={post.likedByMe ? 'like-button liked' : 'like-button'} onClick={() => void toggleLike(post)} aria-pressed={post.likedByMe} disabled={post.isAuthorHidden || pendingLikeIds.has(post.id)}><Heart size={17} fill={post.likedByMe ? 'currentColor' : 'none'} aria-hidden="true" /> {t('J’aime')}</button><button type="button" className="like-button" onClick={() => togglePostComments(post.id)} aria-expanded={expandedCommentPosts.has(post.id)} aria-controls={`community-comments-${post.id}`} disabled={post.isAuthorHidden}><MessageCircle size={17} aria-hidden="true" /> {t(expandedCommentPosts.has(post.id) ? 'Masquer les commentaires' : 'Commenter')}</button>{!isOwnPost && (post.author.role === undefined || post.author.role === 'AGENT') && <button type="button" className="like-button" onClick={() => onOpenChat(post.author.id)}><Send size={17} aria-hidden="true" /> {t('Message')}</button>}</div>
+          <div id={`community-comments-${post.id}`} className="community-comments" aria-live="polite" hidden={!expandedCommentPosts.has(post.id)}>
+            {comments.length === 0 && <p className="community-comments-empty">{t('Aucun commentaire pour le moment.')}</p>}
             {rootComments.map((item) => {
               const replies = comments.filter((reply) => reply.parentCommentId === item.id)
               const replyKey = commentKey(post.id, item.id)
               return <div className="community-comment-thread" key={item.id}>
-                <div className={`community-comment${item.isAuthorHidden ? ' author-hidden' : ''}`}><CommunityAvatar author={item.author} className="community-comment-avatar community-person-avatar" />{editingCommentId === item.id ? <form className="community-inline-edit comment-edit" onSubmit={(event) => void saveCommentEdit(event, post.id, item.id)}><textarea required maxLength={2000} value={editCommentContent} onChange={(event) => setEditCommentContent(event.target.value)} /><div className="community-inline-edit-actions"><button type="submit" className="outline-button compact" disabled={savingContentId === `comment:${item.id}` || !editCommentContent.trim()}><Save size={13} /> {t('Enregistrer')}</button><button type="button" className="outline-button compact" onClick={() => setEditingCommentId(null)}>{t('Annuler')}</button></div></form> : <p><strong>{authorName(item.author)}{(item.author.role === 'ADMIN' || item.author.role === 'SUPER_ADMIN') && <CommunityOfficialBadge />}{item.author.isSubscriber && <SubscriberBadge />}</strong><span>{item.content}</span>{item.isAuthorHidden && <small className="community-hidden-label">{t('Masqué par vous')}</small>}</p>}
+                <div className={`community-comment${item.isAuthorHidden ? ' author-hidden' : ''}`}><CommunityAvatar author={item.author} className="community-comment-avatar community-person-avatar" />{editingCommentId === item.id ? <form className="community-inline-edit comment-edit" onSubmit={(event) => void saveCommentEdit(event, post.id, item.id)}><textarea required maxLength={2000} value={editCommentContent} onChange={(event) => setEditCommentContent(event.target.value)} /><EmojiPicker label={t('Ajouter un emoji')} onSelect={(emoji) => setEditCommentContent((current) => `${current}${emoji}`)} /><div className="community-inline-edit-actions"><button type="submit" className="outline-button compact" disabled={savingContentId === `comment:${item.id}` || !editCommentContent.trim()}><Save size={13} /> {t('Enregistrer')}</button><button type="button" className="outline-button compact" onClick={() => setEditingCommentId(null)}>{t('Annuler')}</button></div></form> : <p><strong>{authorName(item.author)}{(item.author.role === 'ADMIN' || item.author.role === 'SUPER_ADMIN') && <CommunityOfficialBadge />}{item.author.isSubscriber && <SubscriberBadge />}</strong><span>{item.content}</span>{item.isAuthorHidden && <small className="community-hidden-label">{t('Masqué par vous')}</small>}</p>}
                   <div className="community-actions-menu">
                     <button type="button" className="community-actions-trigger community-comment-actions-trigger" aria-label={t('Plus d’options pour le commentaire')} aria-haspopup="menu" aria-expanded={openActionsMenu === `comment-${item.id}`} onClick={() => setOpenActionsMenu((current) => current === `comment-${item.id}` ? null : `comment-${item.id}`)}><MoreHorizontal size={18} aria-hidden="true" /></button>
                     {openActionsMenu === `comment-${item.id}` && <div className="community-actions-dropdown" role="menu">
@@ -535,8 +569,10 @@ export default function CommunityPage({ onOpenChat, onOpenAccessRequests, focusP
                     </div>}
                   </div>
                 </div>
+                <div className="community-comment-reactions"><ContentReactionBar targetType="COMMENT" targetId={item.id} reactions={item.reactions ?? []} disabled={item.isAuthorHidden || post.isAuthorHidden} onChange={(reactions) => updateReactionSummaries(post.id, 'COMMENT', item.id, reactions)} onError={setError} /></div>
                 <div className="community-comment-links">{!post.isAuthorHidden && !item.isAuthorHidden && <button type="button" onClick={() => setReplyingTo((current) => current?.commentId === item.id ? null : { postId: post.id, commentId: item.id })}>{t('Répondre')}</button>}<small>{new Date(item.createdAt).toLocaleString(language === 'en' ? 'en-US' : 'fr-FR')}</small></div>
-                {replies.map((reply) => <div className={`community-comment community-comment-reply${reply.isAuthorHidden ? ' author-hidden' : ''}`} key={reply.id}><CommunityAvatar author={reply.author} className="community-comment-avatar community-person-avatar" />{editingCommentId === reply.id ? <form className="community-inline-edit comment-edit" onSubmit={(event) => void saveCommentEdit(event, post.id, reply.id)}><textarea required maxLength={2000} value={editCommentContent} onChange={(event) => setEditCommentContent(event.target.value)} /><div className="community-inline-edit-actions"><button type="submit" className="outline-button compact" disabled={savingContentId === `comment:${reply.id}` || !editCommentContent.trim()}><Save size={13} /> {t('Enregistrer')}</button><button type="button" className="outline-button compact" onClick={() => setEditingCommentId(null)}>{t('Annuler')}</button></div></form> : <p><strong>{authorName(reply.author)}{(reply.author.role === 'ADMIN' || reply.author.role === 'SUPER_ADMIN') && <CommunityOfficialBadge />}{reply.author.isSubscriber && <SubscriberBadge />}</strong><span>{reply.content}</span>{reply.isAuthorHidden && <small className="community-hidden-label">{t('Masqué par vous')}</small>}</p>}
+                {replies.map((reply) => <div className="community-comment-thread community-reply-thread" key={reply.id}>
+                  <div className={`community-comment community-comment-reply${reply.isAuthorHidden ? ' author-hidden' : ''}`}><CommunityAvatar author={reply.author} className="community-comment-avatar community-person-avatar" />{editingCommentId === reply.id ? <form className="community-inline-edit comment-edit" onSubmit={(event) => void saveCommentEdit(event, post.id, reply.id)}><textarea required maxLength={2000} value={editCommentContent} onChange={(event) => setEditCommentContent(event.target.value)} /><EmojiPicker label={t('Ajouter un emoji')} onSelect={(emoji) => setEditCommentContent((current) => `${current}${emoji}`)} /><div className="community-inline-edit-actions"><button type="submit" className="outline-button compact" disabled={savingContentId === `comment:${reply.id}` || !editCommentContent.trim()}><Save size={13} /> {t('Enregistrer')}</button><button type="button" className="outline-button compact" onClick={() => setEditingCommentId(null)}>{t('Annuler')}</button></div></form> : <p><strong>{authorName(reply.author)}{(reply.author.role === 'ADMIN' || reply.author.role === 'SUPER_ADMIN') && <CommunityOfficialBadge />}{reply.author.isSubscriber && <SubscriberBadge />}</strong><span>{reply.content}</span>{reply.isAuthorHidden && <small className="community-hidden-label">{t('Masqué par vous')}</small>}</p>}
                   <div className="community-actions-menu">
                     <button type="button" className="community-actions-trigger community-comment-actions-trigger" aria-label={t('Plus d’options pour la réponse')} aria-haspopup="menu" aria-expanded={openActionsMenu === `comment-${reply.id}`} onClick={() => setOpenActionsMenu((current) => current === `comment-${reply.id}` ? null : `comment-${reply.id}`)}><MoreHorizontal size={18} aria-hidden="true" /></button>
                     {openActionsMenu === `comment-${reply.id}` && <div className="community-actions-dropdown" role="menu">
@@ -547,12 +583,14 @@ export default function CommunityPage({ onOpenChat, onOpenAccessRequests, focusP
                       </> : <button type="button" role="menuitem" onClick={() => { setOpenActionsMenu(null); setReportTarget({ targetType: 'COMMENT', targetId: reply.id }) }}><Flag size={15} aria-hidden="true" /> {t('Signaler')}</button>}
                     </div>}
                   </div>
+                  </div>
+                  <div className="community-comment-reactions community-comment-reactions-reply"><ContentReactionBar targetType="COMMENT" targetId={reply.id} reactions={reply.reactions ?? []} disabled={reply.isAuthorHidden || post.isAuthorHidden} onChange={(reactions) => updateReactionSummaries(post.id, 'COMMENT', reply.id, reactions)} onError={setError} /></div>
                 </div>)}
-                {!post.isAuthorHidden && !item.isAuthorHidden && replyingTo?.postId === post.id && replyingTo.commentId === item.id && <form className="community-comment-form community-reply-form" onSubmit={(event) => { event.preventDefault(); void comment(post.id, item.id) }}><input autoFocus aria-label={`${t('Répondre à')} ${authorName(item.author)}`} maxLength={2000} value={commentDrafts[replyKey] ?? ''} onChange={(event) => setCommentDrafts((current) => ({ ...current, [replyKey]: event.target.value }))} placeholder={`${t('Répondre à')} ${authorName(item.author)}…`} /><button className="outline-button compact" disabled={!commentDrafts[replyKey]?.trim() || pendingCommentIds.has(replyKey)}>{pendingCommentIds.has(replyKey) ? t('Envoi…') : t('Répondre')}</button></form>}
+                {!post.isAuthorHidden && !item.isAuthorHidden && replyingTo?.postId === post.id && replyingTo.commentId === item.id && <form className="community-comment-form community-reply-form" onSubmit={(event) => { event.preventDefault(); void comment(post.id, item.id) }}><EmojiPicker label={t('Ajouter un emoji')} onSelect={(emoji) => appendCommentEmoji(replyKey, emoji)} /><input autoFocus aria-label={`${t('Répondre à')} ${authorName(item.author)}`} maxLength={2000} value={commentDrafts[replyKey] ?? ''} onChange={(event) => setCommentDrafts((current) => ({ ...current, [replyKey]: event.target.value }))} placeholder={`${t('Répondre à')} ${authorName(item.author)}…`} /><button className="outline-button compact" disabled={!commentDrafts[replyKey]?.trim() || pendingCommentIds.has(replyKey)}>{pendingCommentIds.has(replyKey) ? t('Envoi…') : t('Répondre')}</button></form>}
               </div>
             })}
           </div>
-          {!post.isAuthorHidden && <form className="community-comment-form community-main-comment" onSubmit={(event) => { event.preventDefault(); void comment(post.id) }}><div className="community-comment-avatar">A</div><input id={`community-comment-input-${post.id}`} aria-label={`${t('Commenter')} ${post.title}`} maxLength={2000} value={commentDrafts[commentKey(post.id, null)] ?? ''} onChange={(event) => setCommentDrafts((current) => ({ ...current, [commentKey(post.id, null)]: event.target.value }))} placeholder={t('Écrire un commentaire...')} /><button className="outline-button compact" disabled={!commentDrafts[commentKey(post.id, null)]?.trim() || pendingCommentIds.has(commentKey(post.id, null))}>{pendingCommentIds.has(commentKey(post.id, null)) ? t('Envoi…') : t('Publier')}</button></form>}
+          {expandedCommentPosts.has(post.id) && !post.isAuthorHidden && <form className="community-comment-form community-main-comment" onSubmit={(event) => { event.preventDefault(); void comment(post.id) }}><div className="community-comment-avatar">A</div><EmojiPicker label={t('Ajouter un emoji')} onSelect={(emoji) => appendCommentEmoji(commentKey(post.id, null), emoji)} /><input id={`community-comment-input-${post.id}`} aria-label={`${t('Commenter')} ${post.title}`} maxLength={2000} value={commentDrafts[commentKey(post.id, null)] ?? ''} onChange={(event) => setCommentDrafts((current) => ({ ...current, [commentKey(post.id, null)]: event.target.value }))} placeholder={t('Écrire un commentaire...')} /><button className="outline-button compact" disabled={!commentDrafts[commentKey(post.id, null)]?.trim() || pendingCommentIds.has(commentKey(post.id, null))}>{pendingCommentIds.has(commentKey(post.id, null)) ? t('Envoi…') : t('Publier')}</button></form>}
         </article>
       })}</div>}
       {remoteSearchActive && communitySearchData?.query === normalizedSearch && communitySearchData.hasMore && <button type="button" className="outline-button community-search-more" onClick={() => void loadMoreCommunityResults()}>{t('Afficher plus de résultats')}</button>}
@@ -647,7 +685,7 @@ export default function CommunityPage({ onOpenChat, onOpenAccessRequests, focusP
         </section>
       </aside>
     </div>
-    {composer && <div className="modal-backdrop community-composer-backdrop" onClick={() => setComposer(false)}><form className="modal community-composer" onSubmit={publish} onClick={(event) => event.stopPropagation()}><button type="button" className="modal-close" onClick={() => setComposer(false)} aria-label={t('Fermer')}>×</button><p className="eyebrow">{t('COMMUNAUTÉ TY SY NDAY')}</p><h2>{t('Nouvelle publication')}</h2><label>{t('Catégorie')}<select value={category} onChange={(event) => setCategory(event.target.value as typeof category)}><option value="Discussion">{t('Discussion')}</option><option value="Question">{t('Question')}</option><option value="Astuce">{t('Astuce')}</option></select></label><label>{t('Titre')}<input required minLength={3} maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} /></label><label>{t('Message')}<textarea className="community-textarea" required maxLength={3000} value={content} onChange={(event) => setContent(event.target.value)} placeholder={t('Partagez une astuce ou posez une question...')} /></label><div className="community-image-picker"><input ref={mediaInput} id="community-post-media-input" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" onChange={selectMedia} aria-describedby={mediaError ? 'community-media-error' : undefined} /><button type="button" className="outline-button community-image-select" onClick={() => mediaInput.current?.click()}><ImagePlus size={17} aria-hidden="true" /><Video size={17} aria-hidden="true" /> {t('Ajouter une photo ou vidéo')}</button><small>{t('Images JPEG/PNG/WebP · 5 Mo max. | Vidéos MP4/WebM · 50 Mo max.')}</small></div>{mediaError && <p className="community-image-error" id="community-media-error" role="alert">{t(mediaError)}</p>}{media && mediaPreview && <div className="community-image-preview">{media.type.startsWith('video/') ? <video src={mediaPreview} controls playsInline /> : <img src={mediaPreview} alt={`${t('Aperçu de')} ${media.name}`} />}<div><strong>{media.name}</strong><small>{(media.size / (1024 * 1024)).toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', { maximumFractionDigits: 1 })} {language === 'en' ? 'MB' : 'Mo'}</small></div><button type="button" className="community-image-remove" aria-label={t('Retirer le média')} onClick={() => { setSelectedMedia(null); setMediaError('') }}><X size={17} aria-hidden="true" /></button></div>}<div className="modal-actions"><button type="button" className="outline-button" onClick={() => setComposer(false)}>{t('Annuler')}</button><button className="primary-button" disabled={saving}>{saving ? t('Publication...') : t('Publier')}</button></div></form></div>}
+    {composer && <div className="modal-backdrop community-composer-backdrop" onClick={() => setComposer(false)}><form className="modal community-composer" onSubmit={publish} onClick={(event) => event.stopPropagation()}><button type="button" className="modal-close" onClick={() => setComposer(false)} aria-label={t('Fermer')}>×</button><p className="eyebrow">{t('COMMUNAUTÉ TY SY NDAY')}</p><h2>{t('Nouvelle publication')}</h2><label>{t('Catégorie')}<select value={category} onChange={(event) => setCategory(event.target.value as typeof category)}><option value="Discussion">{t('Discussion')}</option><option value="Question">{t('Question')}</option><option value="Astuce">{t('Astuce')}</option></select></label><label>{t('Titre')}<input required minLength={3} maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} /><EmojiPicker label={t('Ajouter un emoji')} onSelect={(emoji) => setTitle((current) => `${current}${emoji}`)} /></label><label>{t('Message')}<textarea className="community-textarea" required maxLength={3000} value={content} onChange={(event) => setContent(event.target.value)} placeholder={t('Partagez une astuce ou posez une question...')} /><EmojiPicker label={t('Ajouter un emoji')} onSelect={(emoji) => setContent((current) => `${current}${emoji}`)} /></label><div className="community-image-picker"><input ref={mediaInput} id="community-post-media-input" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" onChange={selectMedia} aria-describedby={mediaError ? 'community-media-error' : undefined} /><button type="button" className="outline-button community-image-select" onClick={() => mediaInput.current?.click()}><ImagePlus size={17} aria-hidden="true" /><Video size={17} aria-hidden="true" /> {t('Ajouter une photo ou vidéo')}</button><small>{t('Images JPEG/PNG/WebP · 5 Mo max. | Vidéos MP4/WebM · 50 Mo max.')}</small></div>{mediaError && <p className="community-image-error" id="community-media-error" role="alert">{t(mediaError)}</p>}{media && mediaPreview && <div className="community-image-preview">{media.type.startsWith('video/') ? <video src={mediaPreview} controls playsInline /> : <img src={mediaPreview} alt={`${t('Aperçu de')} ${media.name}`} />}<div><strong>{media.name}</strong><small>{(media.size / (1024 * 1024)).toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', { maximumFractionDigits: 1 })} {language === 'en' ? 'MB' : 'Mo'}</small></div><button type="button" className="community-image-remove" aria-label={t('Retirer le média')} onClick={() => { setSelectedMedia(null); setMediaError('') }}><X size={17} aria-hidden="true" /></button></div>}<div className="modal-actions"><button type="button" className="outline-button" onClick={() => setComposer(false)}>{t('Annuler')}</button><button className="primary-button" disabled={saving}>{saving ? t('Publication...') : t('Publier')}</button></div></form></div>}
     {reportTarget && <div className="modal-backdrop" onClick={() => setReportTarget(null)}><form className="modal" onSubmit={submitReport} onClick={(event) => event.stopPropagation()}><button type="button" className="modal-close" onClick={() => setReportTarget(null)} aria-label={t('Fermer')}>×</button><p className="eyebrow">{t('MODÉRATION')}</p><h2>{t('Signaler ce contenu')}</h2><p className="modal-intro">{t('Le signalement sera transmis à l’administration pour examen.')}</p><label>{t('Motif')}<input required minLength={5} maxLength={500} value={reportReason} onChange={(event) => setReportReason(event.target.value)} /></label><div className="modal-actions"><button type="button" className="outline-button" onClick={() => setReportTarget(null)}>{t('Annuler')}</button><button className="primary-button" disabled={saving}>{saving ? t('Envoi...') : t('Envoyer le signalement')}</button></div></form></div>}
   </>
 }

@@ -8,8 +8,9 @@ import type { NextFunction, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import type { AuthRequest } from '../auth/auth.middleware.js';
-import { emitChatMediaMessage, emitChatMessageDeleted, emitChatMessageHidden, emitChatReadReceipt, emitConversationArchiveChanged, emitConversationDeleted, serializeChatMessage } from './chat.gateway.js';
+import { emitChatMediaMessage, emitChatMessageDeleted, emitChatMessageHidden, emitChatMessageReactions, emitChatReadReceipt, emitConversationArchiveChanged, emitConversationDeleted, serializeChatMessage } from './chat.gateway.js';
 import { notifyUser } from '../notifications/notifications.service.js';
+import { COMMUNITY_REACTION_EMOJIS, getContentReactionSummaries, contentReactionTargetKey, removeContentReaction, setContentReaction } from './content-reactions.js';
 
 export const chatRouter = Router();
 
@@ -224,7 +225,57 @@ chatRouter.get('/conversations/:id/messages', async (request: AuthRequest, respo
     orderBy: { createdAt: 'desc' },
     take: 100,
   });
-  response.json({ data: messages.reverse().map(serializeChatMessage) });
+  const reactions = await getContentReactionSummaries(
+    messages.map((message) => ({ targetType: 'MESSAGE', targetId: message.id })),
+    request.user!.id,
+  );
+  response.json({ data: messages.reverse().map((message) => serializeChatMessage(
+    message,
+    message.deletedAt ? [] : reactions.get(contentReactionTargetKey({ targetType: 'MESSAGE', targetId: message.id })) ?? [],
+  )) });
+});
+
+async function updateMessageReaction(request: AuthRequest, response: Response, emoji: typeof COMMUNITY_REACTION_EMOJIS[number] | null) {
+  if (!requireActiveAgent(request, response)) return;
+  const conversationId = Number(request.params.id);
+  const messageId = Number(request.params.messageId);
+  if (!Number.isInteger(conversationId) || conversationId < 1 || !Number.isInteger(messageId) || messageId < 1) {
+    response.status(400).json({ error: 'Identifiant ou réaction invalide.' });
+    return;
+  }
+  const conversation = await prisma.conversation.findFirst({
+    where: {
+      id: conversationId,
+      OR: [
+        { participantOneId: request.user!.id, participantOneDeletedAt: null },
+        { participantTwoId: request.user!.id, participantTwoDeletedAt: null },
+      ],
+    },
+    select: { id: true, participantOneId: true, participantTwoId: true },
+  });
+  const message = conversation ? await prisma.directMessage.findFirst({
+    where: { id: messageId, conversationId, deletedAt: null, hiddenFor: { none: { userId: request.user!.id } } },
+    select: { id: true },
+  }) : null;
+  if (!conversation || !message) {
+    response.status(404).json({ error: 'Message introuvable ou accès refusé.' });
+    return;
+  }
+  const target = { targetType: 'MESSAGE' as const, targetId: messageId };
+  const reactions = emoji === null
+    ? await removeContentReaction(target, request.user!.id)
+    : await setContentReaction(target, request.user!.id, emoji);
+  emitChatMessageReactions([conversation.participantOneId, conversation.participantTwoId], conversationId, messageId, reactions);
+  response.json({ data: { reactions } });
+}
+
+chatRouter.put('/conversations/:id/messages/:messageId/reaction', async (request: AuthRequest, response: Response) => {
+  const result = z.object({ emoji: z.enum(COMMUNITY_REACTION_EMOJIS) }).strict().safeParse(request.body);
+  if (!result.success) { response.status(400).json({ error: 'Réaction invalide.' }); return; }
+  await updateMessageReaction(request, response, result.data.emoji);
+});
+chatRouter.delete('/conversations/:id/messages/:messageId/reaction', async (request: AuthRequest, response: Response) => {
+  await updateMessageReaction(request, response, null);
 });
 
 chatRouter.post('/conversations/:id/messages/media', parseChatMediaUpload, async (request: AuthRequest, response) => {

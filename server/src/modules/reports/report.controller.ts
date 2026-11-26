@@ -13,6 +13,7 @@ import { writeCollaborationAudit } from '../collaboration/collaboration.audit.js
 import { notifyAdmins } from '../notifications/notifications.service.js';
 import { reportSchema, type ReportStatus } from './report.schema.js';
 import { commissionAmountForReportType, safeCommissionNumber } from '../products/product-commission.js';
+import { findClaimForProduct, reportProductKey } from './report-prospect.policy.js';
 
 export async function listReports(request: AuthRequest, response: Response) {
   if (!request.user || !['AGENT', 'ADMIN', 'SUPER_ADMIN'].includes(request.user.role)) {
@@ -121,35 +122,55 @@ export async function createReport(request: AuthRequest, response: Response) {
   }
 
   const normalizedCompanyName = normalizeCompanyNameForHash(data.companyName);
-  const existingReport = await prisma.report.findFirst({
-    where: {
-      agentId: request.user.id,
-      ...(data.productId !== null
-        ? { productId: data.productId }
-        : { productId: null, customServiceDescription: data.customServiceDescription }),
-      companyNameNormalized: normalizedCompanyName,
-      status: { in: ['BROUILLON', 'SOUMIS', 'EN_VERIFICATION', 'VALIDE', 'PAYE', 'A_COMPLETER'] },
-    },
-    orderBy: { createdAt: 'desc' },
-  });
-
-  if (existingReport) {
-    response.status(409).json({ error: 'Un rapport actif ou validé existe déjà pour ce client sur ce produit. Un second paiement est bloqué.' });
-    return;
-  }
-
   const promoCode = data.reportType === 'LEAD' ? null : `TSN-${String(request.user.id).padStart(6, '0')}`;
   const phoneHash = hashNormalizedPhone(data.contactPhone);
   const emailHash = data.contactEmail ? hashNormalizedEmail(data.contactEmail) : null;
+  const productKey = reportProductKey(data.productId, data.customServiceDescription);
   try {
     const outcome = await prisma.$transaction(async (transaction) => {
+      await transaction.$queryRaw`SELECT id FROM collaboration_audit_heads WHERE id = 1 FOR UPDATE`;
+      const existingReport = await transaction.report.findFirst({
+        where: {
+          agentId: request.user!.id,
+          ...(data.productId !== null
+            ? { productId: data.productId }
+            : { productId: null, customServiceDescription: data.customServiceDescription }),
+          OR: [
+            { companyNameNormalized: normalizedCompanyName },
+            { contactPhoneHash: phoneHash },
+            ...(emailHash ? [{ contactEmailHash: emailHash }] : []),
+          ],
+          status: { in: ['BROUILLON', 'SOUMIS', 'EN_VERIFICATION', 'VALIDE', 'PAYE', 'A_COMPLETER'] },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (existingReport) {
+        return { duplicateReport: true, duplicateProduct: null, report: null };
+      }
+
+      const existingProductReport = await transaction.report.findFirst({
+        where: {
+          ...(data.productId !== null
+            ? { productId: data.productId }
+            : { productId: null, customServiceDescription: data.customServiceDescription }),
+          OR: [
+            { contactPhoneHash: phoneHash },
+            ...(emailHash ? [{ contactEmailHash: emailHash }] : []),
+          ],
+          status: { in: ['BROUILLON', 'SOUMIS', 'EN_VERIFICATION', 'VALIDE', 'PAYE', 'A_COMPLETER'] },
+        },
+        orderBy: { createdAt: 'asc' },
+      });
+      if (existingProductReport) {
+        return { duplicateReport: true, duplicateProduct: null, report: null };
+      }
+
       if (data.reportType === 'LEAD') {
-        await transaction.$queryRaw`SELECT id FROM collaboration_audit_heads WHERE id = 1 FOR UPDATE`;
-        const duplicate = await transaction.collaborationProspectHashClaim.findFirst({
+        const claims = await transaction.collaborationProspectHashClaim.findMany({
           where: {
             OR: [
-              { contactType: 'PHONE', contactHash: phoneHash },
-              ...(emailHash ? [{ contactType: 'EMAIL', contactHash: emailHash }] : []),
+              { contactType: 'PHONE', contactHash: phoneHash, productKey },
+              ...(emailHash ? [{ contactType: 'EMAIL', contactHash: emailHash, productKey }] : []),
             ],
           },
           orderBy: [{ claimedAt: 'asc' }, { id: 'asc' }],
@@ -163,6 +184,7 @@ export async function createReport(request: AuthRequest, response: Response) {
             },
           },
         });
+        const duplicate = findClaimForProduct(claims, productKey);
         if (duplicate) {
           const firstDeclarer = duplicate.deal.supplier.agentProfile
             ? `${duplicate.deal.supplier.agentProfile.firstName} ${duplicate.deal.supplier.agentProfile.lastName}`.trim()
@@ -178,7 +200,8 @@ export async function createReport(request: AuthRequest, response: Response) {
             userAgent: request.get('user-agent') ?? null,
           });
           return {
-            duplicate: {
+            duplicateReport: false,
+            duplicateProduct: {
               firstDeclarer,
               firstDeclaredAt: duplicate.deal.declaredAt,
             },
@@ -231,9 +254,10 @@ export async function createReport(request: AuthRequest, response: Response) {
           },
         });
         await transaction.collaborationProspectHashClaim.createMany({
+          skipDuplicates: true,
           data: [
-            { contactType: 'PHONE', contactHash: phoneHash, dealId: deal.id, supplierId: request.user!.id },
-            ...(emailHash ? [{ contactType: 'EMAIL', contactHash: emailHash, dealId: deal.id, supplierId: request.user!.id }] : []),
+            { contactType: 'PHONE', contactHash: phoneHash, productKey, dealId: deal.id, supplierId: request.user!.id },
+            ...(emailHash ? [{ contactType: 'EMAIL', contactHash: emailHash, productKey, dealId: deal.id, supplierId: request.user!.id }] : []),
           ],
         });
         await writeCollaborationAudit(transaction, {
@@ -257,13 +281,17 @@ export async function createReport(request: AuthRequest, response: Response) {
         userAgent: request.get('user-agent') ?? null,
       });
 
-      return { duplicate: null, report: createdReport };
+      return { duplicateReport: false, duplicateProduct: null, report: createdReport };
     });
-    if (outcome.duplicate) {
+    if (outcome.duplicateReport) {
+      response.status(409).json({ error: 'Un rapport actif ou validé existe déjà pour ce client sur ce produit. Un second paiement est bloqué.' });
+      return;
+    }
+    if (outcome.duplicateProduct) {
       response.status(409).json({
-        error: 'Ce prospect a déjà été déclaré.',
-        firstDeclaredBy: outcome.duplicate.firstDeclarer,
-        firstDeclaredAt: outcome.duplicate.firstDeclaredAt,
+        error: 'Ce prospect a déjà été déclaré pour ce produit.',
+        firstDeclaredBy: outcome.duplicateProduct.firstDeclarer,
+        firstDeclaredAt: outcome.duplicateProduct.firstDeclaredAt,
       });
       return;
     }

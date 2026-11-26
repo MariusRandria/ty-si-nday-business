@@ -128,6 +128,13 @@ enum ContentTargetType {
   COMMENT
 }
 
+enum ContentReactionTargetType {
+  POST
+  COMMENT
+  MESSAGE
+  PRODUCT
+}
+
 enum ContentReportStatus {
   OUVERT
   TRAITE
@@ -249,6 +256,7 @@ model User {
   activationTokens                    ActivationToken[]
   refreshTokens                       RefreshToken[]
   createdProducts                     Product[]                           @relation("ProductCreator")
+  productViews                        ProductView[]
   createdMarketplaceProducts          MarketplaceProduct[]                @relation("MarketplaceProductCreator")
   marketplaceOrders                   MarketplaceOrder[]                  @relation("MarketplaceOrderAgent")
   paidMarketplaceOrders               MarketplaceOrder[]                  @relation("MarketplaceOrderPaidBy")
@@ -260,6 +268,7 @@ model User {
   posts                               Post[]
   comments                            Comment[]
   postLikes                           PostLike[]
+  contentReactions                    ContentReaction[]
   contentReports                      ContentReport[]
   notifications                       Notification[]
   notificationsAsActor                Notification[]                      @relation("NotificationActor")
@@ -459,6 +468,7 @@ model Product {
   updatedAt      DateTime      @updatedAt @map("updated_at")
   creator        User          @relation("ProductCreator", fields: [createdBy], references: [id])
   files          ProductFile[]
+  views          ProductView[]
   reports        Report[]
 
   @@index([status])
@@ -491,6 +501,18 @@ model ProductFile {
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@map("product_files")
+}
+
+model ProductView {
+  productId Int      @map("product_id")
+  userId    Int      @map("user_id")
+  viewedAt  DateTime @default(now()) @map("viewed_at")
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([productId, userId])
+  @@index([productId, viewedAt])
+  @@map("product_views")
 }
 
 model MarketplaceProduct {
@@ -746,13 +768,14 @@ model CollaborationProspectHashClaim {
   id          Int               @id @default(autoincrement())
   contactType String            @map("contact_type") @db.VarChar(8)
   contactHash String            @map("contact_hash") @db.Char(64)
+  productKey  String            @map("product_key") @db.VarChar(80)
   dealId      Int               @map("deal_id")
   supplierId  Int               @map("supplier_id")
   claimedAt   DateTime          @default(now()) @map("claimed_at")
   deal        CollaborationDeal @relation(fields: [dealId], references: [id], onDelete: Restrict)
   supplier    User              @relation(fields: [supplierId], references: [id], onDelete: Restrict)
 
-  @@unique([contactType, contactHash])
+  @@unique([contactType, contactHash, productKey], map: "collaboration_prospect_product_claim_unique")
   @@index([dealId])
   @@map("collaboration_prospect_hash_claims")
 }
@@ -1120,9 +1143,21 @@ model Post {
   category     PostCategory @relation(fields: [categoryId], references: [id])
   comments     Comment[]
   likes        PostLike[]
+  media        PostMedia[]
 
   @@index([categoryId, createdAt])
   @@map("posts")
+}
+
+model PostMedia {
+  id       Int    @id @default(autoincrement())
+  postId   Int    @map("post_id")
+  fileUrl  String @map("file_url") @db.VarChar(500)
+  position Int    @default(0)
+  post     Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([postId, position])
+  @@map("post_media")
 }
 
 model Comment {
@@ -1154,6 +1189,20 @@ model PostLike {
 
   @@id([postId, userId])
   @@map("post_likes")
+}
+
+model ContentReaction {
+  targetType ContentReactionTargetType @map("target_type")
+  targetId   Int                       @map("target_id")
+  userId     Int                       @map("user_id")
+  emoji      String                    @db.VarChar(32)
+  createdAt  DateTime                  @default(now()) @map("created_at")
+  user       User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([targetType, targetId, userId])
+  @@index([targetType, targetId])
+  @@index([userId, createdAt])
+  @@map("content_reactions")
 }
 
 model ContentReport {

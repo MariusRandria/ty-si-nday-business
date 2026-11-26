@@ -43,7 +43,11 @@ export type Product = {
   saleCommissionAmount: string | null
   fullCycleCommissionAmount: string | null
   status: string
+  files?: ProductMedia[]
+  visitorCount?: number
+  reactions?: ContentReaction[]
 }
+export type ProductMedia = { id: number; fileUrl: string; fileName: string }
 export type AdminProduct = Product & { slug: string; publishedAt: string | null; createdAt: string }
 export type CreateProductInput = {
   title: string
@@ -124,7 +128,42 @@ export type SubscriptionRequest = { id: number; status: string; amount: number; 
 export type SubscriptionOverview = { config: BadgeConfig; current: { id: number; startsAt: string | null; expiresAt: string | null; amount: number; durationDays: number } | null; latestRequest: SubscriptionRequest | null }
 export type AdminSubscriptionRequest = SubscriptionRequest & { proofMimeType: string; user: { id: number; email: string; agentProfile: { firstName: string; lastName: string; phone: string } | null } }
 export type NewProspectContact = Omit<ProspectContact, 'id' | 'createdAt'>
-export type AdminDashboardData = { pendingApplications: number; pendingReports: number; pendingWithdrawals: number; activeAgents: number; totalPaid: number; recentActivity: { id: string; kind: string; title: string; detail: string; status: string; createdAt: string; view: string }[] }
+export type AdminDashboardData = {
+  periodDays: 7 | 30 | 90
+  periodStart: string
+  pendingApplications: number
+  pendingReports: number
+  pendingWithdrawals: number
+  pendingSubscriptions: number
+  pendingOrders: number
+  openContentReports: number
+  activeAgents: number
+  totalPaid: number
+  periodStats: {
+    newAgents: number
+    applications: number
+    reports: number
+    collaborations: number
+    orders: number
+    communityActions: number
+    messages: number
+    catalogViews: number
+    paidToAgents: number
+    marketplacePaid: number
+  }
+  activityTrend: {
+    date: string
+    agents: number
+    applications: number
+    reports: number
+    collaborations: number
+    orders: number
+    community: number
+  }[]
+  engagementTrend: { date: string; catalogViews: number; messages: number; reactions: number }[]
+  financeTrend: { date: string; commissions: number; withdrawals: number; marketplace: number }[]
+  recentActivity: { id: string; kind: string; title: string; detail: string; status: string; createdAt: string; view: string }[]
+}
 export type SearchResult = { id: string; title: string; detail: string; view: string }
 export type SessionUser = { id: number; email: string; role: 'AGENT' | 'ADMIN' | 'SUPER_ADMIN' | 'SALES_REVIEWER' | 'SALES_SIGNER'; status: string; profile: { firstName: string; lastName: string; phone?: string; city?: string; imageUrl?: string | null } | null }
 export type AgentStats = {
@@ -602,7 +641,10 @@ export type AdminReport = Report & {
 }
 export type AdminWithdrawal = { id: number; amount: string | number; status: string; operator: string; phoneNumber: string; createdAt: string; agent: { agentProfile?: { firstName: string; lastName: string } | null } }
 export type CommunityAuthor = { id: number; role?: 'AGENT' | 'ADMIN' | 'SUPER_ADMIN' | 'SALES_REVIEWER' | 'SALES_SIGNER'; lastActiveAt?: string | null; agentProfile: { firstName: string; lastName: string; imageUrl?: string | null } | null; isSubscriber: boolean }
-export type CommunityComment = { id: number; content: string; createdAt: string; parentCommentId: number | null; author: CommunityAuthor; isAuthorHidden: boolean }
+export type ContentReactionEmoji = '👍' | '😂' | '😮' | '😢' | '🙏' | '🔥' | '🎉' | '👏' | '💯' | '🤔'
+export type ContentReaction = { emoji: ContentReactionEmoji; count: number; reactedByMe: boolean }
+export type CommunityComment = { id: number; content: string; createdAt: string; parentCommentId: number | null; author: CommunityAuthor; isAuthorHidden: boolean; reactions?: ContentReaction[] }
+export type CommunityPostMedia = { id: number; fileUrl: string; position: number }
 export type CommunityPost = {
   id: number
   title: string
@@ -610,12 +652,15 @@ export type CommunityPost = {
   imageUrl: string | null
   createdAt: string
   isPinned: boolean
+  isHidden?: boolean
   isAuthorHidden: boolean
+  media?: CommunityPostMedia[]
   author: CommunityAuthor
   category: { name: string }
   comments: CommunityComment[]
   likesCount: number
   likedByMe: boolean
+  reactions?: ContentReaction[]
 }
 export type CommunityOffer = { id: number; title: string; description: string; targetAudience: string; salesPitch: string; publishedAt: string | null }
 export type CommunityFeed = { posts: CommunityPost[]; offers: CommunityOffer[] }
@@ -629,7 +674,7 @@ export type CommunityContentReport = {
   target: { title?: string; content?: string; post?: { title: string } } | null
 }
 export type ChatAgent = { id: number; lastActiveAt?: string | null; agentProfile: { firstName: string; lastName: string; city: string; imageUrl?: string | null } | null; isSubscriber: boolean }
-export type ChatMessage = { id: number; conversationId: number; senderId: number; content: string; readAt: string | null; createdAt: string; deletedAt?: string | null; mediaUrl?: string | null; mediaMimeType?: string | null }
+export type ChatMessage = { id: number; conversationId: number; senderId: number; content: string; readAt: string | null; createdAt: string; deletedAt?: string | null; mediaUrl?: string | null; mediaMimeType?: string | null; reactions?: ContentReaction[] }
 export type ChatConversation = { id: number; agent: CommunityAuthor; lastMessage: ChatMessage | null; unreadCount: number; updatedAt: string; archivedAt: string | null }
 
 export const API_ERROR_MESSAGE = "Une erreur s'est produite, veuillez réessayer plus tard."
@@ -1036,10 +1081,26 @@ const api = {
     return payload.data
   },
   async products(): Promise<Product[]> {
-    const response = await apiFetch('/api/products')
-    if (!response.ok) throw new Error('Impossible de charger le catalogue')
-    const payload = await readJsonPayload(response) as { data: Product[] }
+    const response = await apiFetch('/api/products', { headers: authHeaders() })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: Product[]; error?: string }
+    if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger le catalogue')
     return payload.data
+  },
+  async registerProductView(productId: number): Promise<number> {
+    const response = await apiFetch(`/api/products/${productId}/view`, { method: 'POST', headers: authHeaders() })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: { visitorCount: number }; error?: string }
+    if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible d’enregistrer la visite.')
+    return payload.data.visitorCount
+  },
+  async setProductReaction(productId: number, emoji: ContentReactionEmoji | null): Promise<ContentReaction[]> {
+    const response = await apiFetch(`/api/products/${productId}/reaction`, {
+      method: emoji ? 'PUT' : 'DELETE',
+      headers: { ...(emoji ? { 'Content-Type': 'application/json' } : {}), ...authHeaders() },
+      ...(emoji ? { body: JSON.stringify({ emoji }) } : {}),
+    })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: { reactions: ContentReaction[] }; error?: string }
+    if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier la réaction.')
+    return payload.data.reactions
   },
   async marketplaceProducts(): Promise<MarketplaceProduct[]> {
     const response = await apiFetch('/api/marketplace/products', { headers: authHeaders() })
@@ -1162,9 +1223,17 @@ const api = {
   async createProspect(input: NewProspectContact): Promise<ProspectContact> { const response = await apiFetch('/api/admin/prospects', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(input) }); const payload = await readJsonPayload(response) as { data?: ProspectContact; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de créer le contact prospect'); return payload.data },
   async updateProspect(id: number, input: NewProspectContact): Promise<ProspectContact> { const response = await apiFetch(`/api/admin/prospects/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(input) }); const payload = await readJsonPayload(response) as { data?: ProspectContact; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier le contact prospect'); return payload.data },
   async deleteProspect(id: number): Promise<void> { const response = await apiFetch(`/api/admin/prospects/${id}`, { method: 'DELETE', headers: authHeaders() }); const payload = await readJsonPayload(response) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de supprimer le prospect') },
-  async createProduct(input: CreateProductInput): Promise<AdminProduct> { const response = await apiFetch('/api/admin/products', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(input) }); const payload = await readJsonPayload(response) as { data?: AdminProduct; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de créer le produit'); return payload.data },
+  async createProduct(input: CreateProductInput, media: File[] = []): Promise<AdminProduct> {
+    const body = new FormData()
+    for (const [key, value] of Object.entries(input)) body.append(key, value === null ? '' : String(value))
+    for (const file of media) body.append('media', file)
+    const response = await apiFetch('/api/admin/products', { method: 'POST', headers: authHeaders(), body })
+    const payload = await readJsonPayload(response) as { data?: AdminProduct; error?: string }
+    if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de créer le produit')
+    return payload.data
+  },
   async updateProductStatus(id: number, status: 'BROUILLON' | 'PUBLIE' | 'ARCHIVE'): Promise<AdminProduct> { const response = await apiFetch(`/api/admin/products/${id}/status`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ status }) }); const payload = await readJsonPayload(response) as { data?: AdminProduct; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier le produit'); return payload.data },
-  async adminDashboard(): Promise<AdminDashboardData> { const response = await apiFetch('/api/admin/dashboard', { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: AdminDashboardData; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Session administrateur expirée'); return payload.data },
+  async adminDashboard(days: 7 | 30 | 90 = 30): Promise<AdminDashboardData> { const response = await apiFetch(`/api/admin/dashboard?days=${days}`, { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: AdminDashboardData; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Session administrateur expirée'); return payload.data },
   async startAdminTotpEnrollment(password: string): Promise<{ secret: string; uri: string }> {
     const response = await apiFetch('/api/admin/collaboration/2fa/enroll/start', {
       method: 'POST',
@@ -1446,13 +1515,17 @@ const api = {
     return payload.data
   },
   async adminCommunityPosts(): Promise<CommunityPost[]> { const response = await apiFetch('/api/admin/community/posts', { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: CommunityPost[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les actualités de la communauté'); return payload.data },
-  async createAdminCommunityPost(input: { title: string; content: string; category: 'Discussion' | 'Question' | 'Astuce' }, media?: File | null): Promise<CommunityPost> {
-    const body = media
-      ? (() => { const form = new FormData(); form.append('title', input.title); form.append('content', input.content); form.append('category', input.category); form.append('media', media); return form })()
+  async setAdminCommunityPostArchived(postId: number, archived: boolean): Promise<boolean> { const response = await apiFetch(`/api/admin/community/posts/${postId}/archive`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ archived }) }); const payload = await readJsonPayload(response) as { data?: { isHidden: boolean }; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier l’archivage de la publication'); return payload.data.isHidden },
+  async setAdminCommunityPostPinned(postId: number, pinned: boolean): Promise<boolean> { const response = await apiFetch(`/api/admin/community/posts/${postId}/pin`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ pinned }) }); const payload = await readJsonPayload(response) as { data?: { isPinned: boolean }; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier l’épinglage de la publication'); return payload.data.isPinned },
+  async deleteAdminCommunityPost(postId: number, totp: string): Promise<void> { const response = await apiFetch(`/api/admin/community/posts/${postId}`, { method: 'DELETE', headers: { ...authHeaders(), 'x-admin-totp': totp } }); const payload = await readJsonPayloadOrEmpty(response) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de supprimer la publication'); },
+  async createAdminCommunityPost(input: { title: string; content: string; category: 'Discussion' | 'Question' | 'Astuce' }, media?: File[] | null): Promise<CommunityPost> {
+    const hasMedia = Boolean(media?.length)
+    const body = hasMedia
+      ? (() => { const form = new FormData(); form.append('title', input.title); form.append('content', input.content); form.append('category', input.category); media?.forEach((file) => form.append('media', file)); return form })()
       : JSON.stringify(input)
     const response = await apiFetch('/api/admin/community/posts', {
       method: 'POST',
-      headers: media ? authHeaders() : { 'Content-Type': 'application/json', ...authHeaders() },
+      headers: hasMedia ? authHeaders() : { 'Content-Type': 'application/json', ...authHeaders() },
       body,
     })
     const payload = await readJsonPayload(response) as { data?: CommunityPost; error?: string }
@@ -1478,6 +1551,26 @@ const api = {
   async communityChatMessages(conversationId: number): Promise<ChatMessage[]> { const response = await apiFetch(`/api/community/chat/conversations/${conversationId}/messages`, { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: ChatMessage[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les messages'); return payload.data },
   async markCommunityChatRead(conversationId: number): Promise<void> { const response = await apiFetch(`/api/community/chat/conversations/${conversationId}/read`, { method: 'PATCH', headers: authHeaders() }); const payload = await readJsonPayload(response) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de marquer les messages comme lus'); },
   async setCommunityLike(postId: number, liked: boolean): Promise<{ liked: boolean; likesCount: number }> { const response = await apiFetch(`/api/community/posts/${postId}/like`, { method: liked ? 'POST' : 'DELETE', headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: { liked: boolean; likesCount: number }; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier la réaction'); return payload.data; },
+  async setCommunityReaction(targetType: 'POST' | 'COMMENT', targetId: number, emoji: ContentReactionEmoji | null): Promise<ContentReaction[]> {
+    const response = await apiFetch('/api/community/reactions', {
+      method: emoji ? 'PUT' : 'DELETE',
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      body: JSON.stringify({ targetType, targetId, ...(emoji ? { emoji } : {}) }),
+    })
+    const payload = await readJsonPayload(response) as { data?: { reactions: ContentReaction[] }; error?: string }
+    if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier la réaction.')
+    return payload.data.reactions
+  },
+  async setCommunityChatMessageReaction(conversationId: number, messageId: number, emoji: ContentReactionEmoji | null): Promise<ContentReaction[]> {
+    const response = await apiFetch(`/api/community/chat/conversations/${conversationId}/messages/${messageId}/reaction`, {
+      method: emoji ? 'PUT' : 'DELETE',
+      headers: { ...(emoji ? { 'Content-Type': 'application/json' } : {}), ...authHeaders() },
+      ...(emoji ? { body: JSON.stringify({ emoji }) } : {}),
+    })
+    const payload = await readJsonPayload(response) as { data?: { reactions: ContentReaction[] }; error?: string }
+    if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier la réaction.')
+    return payload.data.reactions
+  },
   async reportCommunityContent(input: { targetType: 'POST' | 'COMMENT'; targetId: number; reason: string }): Promise<void> { const response = await apiFetch('/api/community/reports', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(input) }); const payload = await readJsonPayload(response) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de signaler ce contenu'); },
   async adminCommunityReports(): Promise<CommunityContentReport[]> { const response = await apiFetch('/api/admin/community/reports', { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: CommunityContentReport[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les signalements'); return payload.data },
   async moderateCommunityReport(id: number, action: 'HIDE' | 'DISMISS'): Promise<void> { const response = await apiFetch(`/api/admin/community/reports/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action }) }); const payload = await readJsonPayload(response) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de traiter le signalement'); },

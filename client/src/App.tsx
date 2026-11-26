@@ -90,8 +90,9 @@ function AuthenticatedApp() {
   const storedUser = readStoredUser()
   const storedIsAdmin = storedUser ? isAdminRole(storedUser.role) : false
   const initialIsAdmin = portal === 'admin' ? storedIsAdmin : false
-  const [view, setView] = useState<View>(initialIsAdmin && storedUser ? adminLandingView(storedUser.role) : 'collaboration-home')
+  const [view, setView] = useState<View>(initialIsAdmin && storedUser ? adminLandingView(storedUser.role) : 'community')
   const [notificationTarget, setNotificationTarget] = useState<{ postId?: number; conversationId?: number; dealId?: number } | null>(null)
+  const [chatAgentTarget, setChatAgentTarget] = useState<number | null>(null)
   const [selectedCollaborationDeal, setSelectedCollaborationDeal] = useState<CollaborationSuppliedDeal | null>(null)
   const [selectedCollaborationDealId, setSelectedCollaborationDealId] = useState<number | null>(null)
   const [selectedCloserDealStatus, setSelectedCloserDealStatus] = useState<string | null>(null)
@@ -127,12 +128,19 @@ function AuthenticatedApp() {
   }, [mobileNavOpen])
   const navigate = (nextView: View) => {
     setNotificationTarget(null)
+    setChatAgentTarget(null)
     if (!['collaboration-detail', 'collaboration-closing-report', 'collaboration-lost'].includes(nextView)) {
       setSelectedCollaborationDeal(null)
       setSelectedCollaborationDealId(null)
       setSelectedCloserDealStatus(null)
     }
     setView(nextView)
+    setMobileNavOpen(false)
+  }
+  const openChatWithAgent = (agentId: number) => {
+    setNotificationTarget(null)
+    setChatAgentTarget(agentId)
+    setView('messages')
     setMobileNavOpen(false)
   }
   const openCollaborationDeal = (dealId: number, deal: CollaborationSuppliedDeal | null = null) => {
@@ -152,7 +160,7 @@ function AuthenticatedApp() {
     setMobileNavOpen(false)
   }
   const toggleTheme = () => setTheme((current) => { const next = current === 'light' ? 'dark' : 'light'; window.localStorage.setItem('innovcom-theme', next); return next })
-  const handleLogin = (token: string, user: SessionUser) => { const userIsAdmin = isAdminRole(user.role); if ((portal === 'admin') !== userIsAdmin) return false; window.localStorage.setItem('innovcom-token', token); window.localStorage.setItem('innovcom-user', JSON.stringify(user)); setSession({ token, user }); setIsAdmin(userIsAdmin); setPendingRequestCount(0); setView(userIsAdmin ? adminLandingView(user.role) : 'collaboration-home'); return true }
+  const handleLogin = (token: string, user: SessionUser) => { const userIsAdmin = isAdminRole(user.role); if ((portal === 'admin') !== userIsAdmin) return false; window.localStorage.setItem('innovcom-token', token); window.localStorage.setItem('innovcom-user', JSON.stringify(user)); setSession({ token, user }); setIsAdmin(userIsAdmin); setPendingRequestCount(0); setView(userIsAdmin ? adminLandingView(user.role) : 'community'); return true }
   useEffect(() => {
     const user = readStoredUser()
     if (!user) return
@@ -161,7 +169,7 @@ function AuthenticatedApp() {
       window.localStorage.removeItem('innovcom-user')
       setSession(null)
       setIsAdmin(false)
-      setView('collaboration-home')
+      setView('community')
     }
   }, [portal])
   const sessionToken = session?.token
@@ -259,6 +267,7 @@ function AuthenticatedApp() {
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<{ view: View; postId?: number; conversationId?: number; dealId?: number }>).detail
       setNotificationTarget({ postId: detail.postId, conversationId: detail.conversationId, dealId: detail.dealId })
+      setChatAgentTarget(null)
       if (detail.dealId) {
         setSelectedCollaborationDealId(detail.dealId)
         setSelectedCollaborationDeal(null)
@@ -305,8 +314,8 @@ function AuthenticatedApp() {
     ? <DashboardPage reports={visibleReports} user={session.user} onNewReport={() => setShowNewReport(true)} onViewReports={() => navigate('reports')} />
     : view === 'reports'
       ? <ReportsPage reports={visibleReports} onNewReport={() => setShowNewReport(true)} />
-        : view === 'products' ? <ProductsPage /> : view === 'marketplace' ? <MarketplacePage /> : view === 'prospects' ? <ProspectsPage onSubscribe={() => navigate('subscription')} /> : view === 'subscription' ? <SubscriptionPage onOpenProspects={() => navigate('prospects')} /> : view === 'community' ? <CommunityPage onOpenChat={() => navigate('messages')} onOpenAccessRequests={() => navigate('collaboration-requests')} focusPostId={notificationTarget?.postId} currentUserId={session.user.id} /> : view === 'messages' ? <CommunityChat currentUserId={session.user.id} initialConversationId={notificationTarget?.conversationId} />         : view === 'wallet' ? <WalletPage /> : view === 'commissions' ? <CollaborationCommissionsPage /> : view === 'account-settings' ? <AgentSettingsPage user={session.user} theme={theme} onToggleTheme={toggleTheme} /> : <ProfilePage user={session.user} onUserUpdate={(user) => { window.localStorage.setItem('innovcom-user', JSON.stringify(user)); setSession((current) => current ? { ...current, user } : current) }} />
-      return <AgentPresenceProvider userId={session.user.id} token={session.token}><div className={`app-shell agent-portal-shell theme-${theme} ${mobileNavOpen ? 'mobile-nav-open' : ''}`}><Sidebar view={view} onNavigate={navigate} mobileOpen={mobileNavOpen} onMobileClose={() => setMobileNavOpen(false)} user={session.user} pendingRequestCount={pendingRequestCount} /><button className="mobile-nav-backdrop" type="button" aria-label="Fermer le menu" onClick={() => setMobileNavOpen(false)} /><main className="main-content"><Topbar view={view} apiOnline={apiOnline} theme={theme} onToggleTheme={toggleTheme} user={session.user} onNavigate={navigate} onMobileMenu={() => setMobileNavOpen(true)} messageUnread={messageUnreadCount} onMessageUnreadChange={setMessageUnreadCount} /><div className="content-wrap">{page}</div></main><MobileBottomNav admin={false} view={view} onNavigate={navigate} pendingRequestCount={pendingRequestCount} />{showNewReport && <NewReportModal user={session.user} onClose={() => setShowNewReport(false)} onSaved={reloadReports} />}<FeedbackCenter /></div></AgentPresenceProvider>
+        : view === 'products' ? <ProductsPage /> : view === 'marketplace' ? <MarketplacePage /> : view === 'prospects' ? <ProspectsPage onSubscribe={() => navigate('subscription')} /> : view === 'subscription' ? <SubscriptionPage onOpenProspects={() => navigate('prospects')} /> : view === 'community' ? <CommunityPage onOpenChat={(agentId) => agentId === undefined ? navigate('messages') : openChatWithAgent(agentId)} onOpenAccessRequests={() => navigate('collaboration-requests')} focusPostId={notificationTarget?.postId} currentUserId={session.user.id} /> : view === 'messages' ? <CommunityChat currentUserId={session.user.id} initialConversationId={notificationTarget?.conversationId} initialAgentId={chatAgentTarget ?? undefined} />         : view === 'wallet' ? <WalletPage /> : view === 'commissions' ? <CollaborationCommissionsPage /> : view === 'account-settings' ? <AgentSettingsPage user={session.user} theme={theme} onToggleTheme={toggleTheme} /> : <ProfilePage user={session.user} onUserUpdate={(user) => { window.localStorage.setItem('innovcom-user', JSON.stringify(user)); setSession((current) => current ? { ...current, user } : current) }} />
+      return <AgentPresenceProvider userId={session.user.id} token={session.token}><div className={`app-shell agent-portal-shell theme-${theme} ${view === 'messages' ? 'messages-view' : ''} ${mobileNavOpen ? 'mobile-nav-open' : ''}`}><Sidebar view={view} onNavigate={navigate} mobileOpen={mobileNavOpen} onMobileClose={() => setMobileNavOpen(false)} user={session.user} pendingRequestCount={pendingRequestCount} /><button className="mobile-nav-backdrop" type="button" aria-label="Fermer le menu" onClick={() => setMobileNavOpen(false)} /><main className="main-content"><Topbar view={view} apiOnline={apiOnline} theme={theme} onToggleTheme={toggleTheme} user={session.user} onNavigate={navigate} onMobileMenu={() => setMobileNavOpen(true)} messageUnread={messageUnreadCount} onMessageUnreadChange={setMessageUnreadCount} /><div className="content-wrap">{page}</div></main><MobileBottomNav admin={false} view={view} onNavigate={navigate} pendingRequestCount={pendingRequestCount} />{showNewReport && <NewReportModal user={session.user} onClose={() => setShowNewReport(false)} onSaved={reloadReports} />}<FeedbackCenter /></div></AgentPresenceProvider>
 }
 
 export default function App() {

@@ -6,8 +6,7 @@ import { Button } from '../components/ui/Button'
 import { Checkbox } from '../components/ui/Checkbox'
 import { Input } from '../components/ui/Input'
 import { GoogleSignInButton } from '../components/ui/GoogleSignInButton'
-import authImage from '../assets/SUCCES.png'
-import adminLogo from '../assets/LOGO-NAV.png'
+import loginImage from '../assets/loginn.png'
 import './auth-brand.css'
 
 type Props = { onLogin: (token: string, user: SessionUser) => boolean; portal: 'agent' | 'admin' }
@@ -144,9 +143,16 @@ export default function AuthPage({ onLogin, portal }: Props) {
   }
 
   return (
-    <main className={`auth-shell auth-${audience} auth-mode-${mode}`}>
+    <main className={`auth-shell auth-login-page auth-${audience} auth-mode-${mode}`}>
       <section className="auth-visual" aria-hidden="true">
-        <img className="auth-visual-image" src={audience === 'admin' ? adminLogo : authImage} alt="" />
+        <div className="auth-visual-copy">
+          <span className="auth-visual-eyebrow">La communauté Ty Sy Nday</span>
+          <h1 className="auth-visual-title">Partagez, échangez, <span>grandissez ensemble.</span></h1>
+          <p className="auth-visual-description">Un réseau professionnel pour faire avancer vos projets.</p>
+        </div>
+        <div className="auth-visual-artt">
+          <img className="auth-visual-image" src={loginImage} alt="" />
+        </div>
       </section>
       <section className="auth-panel">
         <div className="auth-card">
@@ -156,7 +162,7 @@ export default function AuthPage({ onLogin, portal }: Props) {
           </div>
           {audience === 'agent' && <div className="auth-tabs" role="tablist" aria-label="Connexion ou inscription"><button type="button" role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setRegistrationStep(1) }}>Connexion</button><button type="button" role="tab" aria-selected={mode === 'register'} className={mode === 'register' ? 'active' : ''} onClick={() => { setMode('register'); setRegistrationStep(1) }}>Inscription agent</button></div>}
           <span className="auth-kicker">{audience === 'admin' ? 'Accès administrateur' : mode === 'login' ? 'Espace sécurisé' : pendingRegistrationEmail ? 'Vérifier votre adresse email' : `Inscription · étape ${registrationStep} sur 2`}</span>
-          <h2>{audience === 'admin' ? 'Connexion administration' : mode === 'login' ? 'Ravi de vous revoir' : pendingRegistrationEmail ? 'Confirmez votre email' : registrationStep === 1 ? 'Vos informations' : 'Sécurisez votre compte'}</h2>
+          <h2>{audience === 'admin' ? 'Administration' : mode === 'login' ? 'Ravi de vous revoir' : pendingRegistrationEmail ? 'Confirmez votre email' : registrationStep === 1 ? 'Vos informations' : 'Sécurisez votre compte'}</h2>
           <p className="auth-intro">{audience === 'admin' ? 'Réservé aux administrateurs autorisés.' : mode === 'login' ? 'Connectez-vous à votre espace professionnel.' : pendingRegistrationEmail ? `Saisissez le code à 6 chiffres envoyé à ${pendingRegistrationEmail}.` : registrationStep === 1 ? 'Renseignez vos coordonnées pour commencer.' : 'Ajoutez votre email et choisissez un mot de passe.'}</p>
           <form onSubmit={submit}>
             {mode === 'register' && audience === 'agent' && !pendingRegistrationEmail ? <>

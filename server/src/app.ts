@@ -33,6 +33,7 @@ export function createApp() {
   app.use('/api/uploads/profile-photos', express.static(fileURLToPath(new URL('../uploads/profile-photos/', import.meta.url)), { maxAge: '1y', immutable: true }));
   app.use('/api/uploads/community-images', express.static(fileURLToPath(new URL('../uploads/community-images/', import.meta.url)), { maxAge: '1y', immutable: true, dotfiles: 'deny', index: false }));
   app.use('/api/uploads/marketplace-images', express.static(fileURLToPath(new URL('../uploads/marketplace-images/', import.meta.url)), { maxAge: '1y', immutable: true, dotfiles: 'deny', index: false }));
+  app.use('/api/uploads/product-media', express.static(fileURLToPath(new URL('../uploads/product-media/', import.meta.url)), { maxAge: '1y', immutable: true, dotfiles: 'deny', index: false }));
   app.get('/api/health', (_request: Request, response: Response) => response.json({ status: 'ok', service: 'innovcom-api' }));
   app.use('/api/auth', authRouter);
   app.use('/api/public/applications', applicationRouter);
