@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { env } from '../../config/env.js';
 import { isEmailDeliveryConfigured, sendAgentApprovalEmail, sendWithdrawalStatusEmail } from '../../lib/email.js';
 import { prisma } from '../../lib/prisma.js';
@@ -9,6 +9,7 @@ import { decryptReportPii } from '../collaboration/report-pii.js';
 import { writeCollaborationAudit } from '../collaboration/collaboration.audit.js';
 import type { AuthRequest } from '../auth/auth.middleware.js';
 import { notifyUser } from '../notifications/notifications.service.js';
+import { commissionAmountForReportType, safeCommissionNumber } from '../products/product-commission.js';
 
 const ACTIVATION_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -45,23 +46,142 @@ const COMMISSION_CONFIG = {
   FULL_CYCLE: { label: 'prospection et vente' },
 } as const;
 
-export async function getAdminDashboard(_request: Request, response: Response) {
-  const [applications, reports, withdrawals, agents, paid, recentReports, recentApplications, recentWithdrawals] = await Promise.all([
+type AdminDashboardActivityRow = { eventDay: Date | string; metric: string; total: bigint | number | string };
+type AdminDashboardFinanceRow = { eventDay: Date | string; metric: string; total: bigint | number | string };
+
+function dashboardDateKey(value: Date | string) {
+  return value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10);
+}
+
+export async function getAdminDashboard(request: Request, response: Response) {
+  const requestedDays = typeof request.query.days === 'string' ? Number(request.query.days) : 30;
+  if (![7, 30, 90].includes(requestedDays)) {
+    response.status(400).json({ error: 'Période invalide. Choisissez 7, 30 ou 90 jours.' });
+    return;
+  }
+  const periodDays = requestedDays as 7 | 30 | 90;
+  const dayMs = 24 * 60 * 60 * 1000;
+  const antananarivoOffsetMs = 3 * 60 * 60 * 1000;
+  const nowInAntananarivo = new Date(Date.now() + antananarivoOffsetMs);
+  const localTodayStart = Date.UTC(nowInAntananarivo.getUTCFullYear(), nowInAntananarivo.getUTCMonth(), nowInAntananarivo.getUTCDate());
+  const periodStart = new Date(localTodayStart - (periodDays - 1) * dayMs - antananarivoOffsetMs);
+  const periodEnd = new Date(localTodayStart + dayMs - antananarivoOffsetMs);
+  const dateKeys = Array.from({ length: periodDays }, (_, index) => new Date(localTodayStart - (periodDays - index - 1) * dayMs).toISOString().slice(0, 10));
+
+  const [applications, reports, withdrawals, subscriptions, ordersToReview, contentReports, agents, paid, activityRows, financeRows, recentReports, recentApplications, recentWithdrawals, recentDeals, recentOrders, recentPosts] = await Promise.all([
     prisma.application.count({ where: { status: { in: ['RECUE', 'EN_EXAMEN'] } } }),
     prisma.report.count({ where: { status: { in: ['BROUILLON', 'SOUMIS', 'EN_VERIFICATION', 'A_COMPLETER'] } } }),
     prisma.withdrawal.count({ where: { status: { in: ['DEMANDE', 'APPROUVE'] } } }),
+    prisma.subscriptionRequest.count({ where: { status: 'PENDING' } }),
+    prisma.marketplaceOrder.count({ where: { paymentStatus: 'A_CONFIRMER', status: { not: 'ANNULEE' } } }),
+    prisma.contentReport.count({ where: { status: 'OUVERT' } }),
     prisma.user.count({ where: { role: 'AGENT', status: 'ACTIF' } }),
     prisma.withdrawal.aggregate({ where: { status: 'PAYE' }, _sum: { amount: true } }),
-    prisma.report.findMany({ take: 8, orderBy: { createdAt: 'desc' }, select: { id: true, companyName: true, status: true, createdAt: true, agent: { select: { email: true, agentProfile: { select: { firstName: true, lastName: true } } } } } }),
-    prisma.application.findMany({ take: 8, orderBy: { createdAt: 'desc' }, select: { id: true, fullName: true, status: true, createdAt: true } }),
-    prisma.withdrawal.findMany({ take: 8, orderBy: { createdAt: 'desc' }, select: { id: true, amount: true, status: true, createdAt: true, agent: { select: { email: true, agentProfile: { select: { firstName: true, lastName: true } } } } } }),
+    prisma.$queryRaw<AdminDashboardActivityRow[]>(Prisma.sql`
+      SELECT DATE(DATE_ADD(event_date, INTERVAL 3 HOUR)) AS eventDay, metric, COUNT(*) AS total
+      FROM (
+        SELECT created_at AS event_date, 'agents' AS metric FROM users WHERE role = 'AGENT' AND created_at >= ${periodStart} AND created_at < ${periodEnd}
+        UNION ALL SELECT created_at, 'applications' FROM applications WHERE created_at >= ${periodStart} AND created_at < ${periodEnd}
+        UNION ALL SELECT created_at, 'reports' FROM reports WHERE created_at >= ${periodStart} AND created_at < ${periodEnd}
+        UNION ALL SELECT declared_at, 'collaborations' FROM collaboration_deals WHERE declared_at >= ${periodStart} AND declared_at < ${periodEnd}
+        UNION ALL SELECT created_at, 'orders' FROM marketplace_orders WHERE created_at >= ${periodStart} AND created_at < ${periodEnd}
+        UNION ALL SELECT created_at, 'community' FROM posts WHERE created_at >= ${periodStart} AND created_at < ${periodEnd}
+        UNION ALL SELECT created_at, 'community' FROM comments WHERE created_at >= ${periodStart} AND created_at < ${periodEnd}
+        UNION ALL SELECT created_at, 'reactions' FROM content_reactions WHERE target_type IN ('POST', 'COMMENT') AND created_at >= ${periodStart} AND created_at < ${periodEnd}
+        UNION ALL SELECT created_at, 'messages' FROM direct_messages WHERE deleted_at IS NULL AND created_at >= ${periodStart} AND created_at < ${periodEnd}
+        UNION ALL SELECT viewed_at, 'catalogViews' FROM product_views WHERE viewed_at >= ${periodStart} AND viewed_at < ${periodEnd}
+      ) AS platform_events
+      GROUP BY DATE(DATE_ADD(event_date, INTERVAL 3 HOUR)), metric
+      ORDER BY eventDay ASC
+    `),
+    prisma.$queryRaw<AdminDashboardFinanceRow[]>(Prisma.sql`
+      SELECT DATE(DATE_ADD(event_date, INTERVAL 3 HOUR)) AS eventDay, metric, SUM(amount) AS total
+      FROM (
+        SELECT paid_at AS event_date, 'commissions' AS metric, amount FROM collaboration_commissions WHERE status = 'PAID' AND paid_at IS NOT NULL AND paid_at >= ${periodStart} AND paid_at < ${periodEnd}
+        UNION ALL SELECT decided_at, 'withdrawals', amount FROM withdrawals WHERE status = 'PAYE' AND decided_at IS NOT NULL AND decided_at >= ${periodStart} AND decided_at < ${periodEnd}
+        UNION ALL SELECT paid_at, 'marketplace', COALESCE(total_amount, items_amount) FROM marketplace_orders WHERE payment_status = 'PAYE' AND paid_at IS NOT NULL AND paid_at >= ${periodStart} AND paid_at < ${periodEnd}
+      ) AS platform_payments
+      GROUP BY DATE(DATE_ADD(event_date, INTERVAL 3 HOUR)), metric
+      ORDER BY eventDay ASC
+    `),
+    prisma.report.findMany({ take: 6, orderBy: { createdAt: 'desc' }, select: { id: true, companyName: true, status: true, createdAt: true, agent: { select: { email: true, agentProfile: { select: { firstName: true, lastName: true } } } } } }),
+    prisma.application.findMany({ take: 6, orderBy: { createdAt: 'desc' }, select: { id: true, fullName: true, status: true, createdAt: true } }),
+    prisma.withdrawal.findMany({ take: 6, orderBy: { createdAt: 'desc' }, select: { id: true, amount: true, status: true, createdAt: true, agent: { select: { email: true, agentProfile: { select: { firstName: true, lastName: true } } } } } }),
+    prisma.collaborationDeal.findMany({ take: 6, orderBy: { declaredAt: 'desc' }, select: { id: true, status: true, declaredAt: true, report: { select: { companyName: true } } } }),
+    prisma.marketplaceOrder.findMany({ take: 6, orderBy: { createdAt: 'desc' }, select: { id: true, status: true, paymentStatus: true, createdAt: true, totalAmount: true, itemsAmount: true } }),
+    prisma.post.findMany({ take: 6, orderBy: { createdAt: 'desc' }, select: { id: true, title: true, isHidden: true, createdAt: true } }),
   ]);
+
+  const activityByDay = new Map(dateKeys.map((date) => [date, {
+    date, agents: 0, applications: 0, reports: 0, collaborations: 0, orders: 0, community: 0, reactions: 0, messages: 0, catalogViews: 0,
+  }]));
+  for (const row of activityRows) {
+    const point = activityByDay.get(dashboardDateKey(row.eventDay));
+    if (!point) continue;
+    const count = Number(row.total);
+    switch (row.metric) {
+      case 'agents': point.agents += count; break;
+      case 'applications': point.applications += count; break;
+      case 'reports': point.reports += count; break;
+      case 'collaborations': point.collaborations += count; break;
+      case 'orders': point.orders += count; break;
+      case 'community': point.community += count; break;
+      case 'reactions': point.reactions += count; break;
+      case 'messages': point.messages += count; break;
+      case 'catalogViews': point.catalogViews += count; break;
+    }
+  }
+  const financeByDay = new Map(dateKeys.map((date) => [date, { date, commissions: 0, withdrawals: 0, marketplace: 0 }]));
+  for (const row of financeRows) {
+    const point = financeByDay.get(dashboardDateKey(row.eventDay));
+    if (!point) continue;
+    const amount = Number(row.total);
+    if (row.metric === 'commissions') point.commissions += amount;
+    if (row.metric === 'withdrawals') point.withdrawals += amount;
+    if (row.metric === 'marketplace') point.marketplace += amount;
+  }
+  const activityTrend = [...activityByDay.values()];
+  const financeTrend = [...financeByDay.values()];
+  const sumActivity = (key: 'agents' | 'applications' | 'reports' | 'collaborations' | 'orders' | 'community' | 'reactions' | 'messages' | 'catalogViews') => activityTrend.reduce((sum, point) => sum + point[key], 0);
+  const periodStats = {
+    newAgents: sumActivity('agents'),
+    applications: sumActivity('applications'),
+    reports: sumActivity('reports'),
+    collaborations: sumActivity('collaborations'),
+    orders: sumActivity('orders'),
+    communityActions: sumActivity('community') + sumActivity('reactions'),
+    messages: sumActivity('messages'),
+    catalogViews: sumActivity('catalogViews'),
+    paidToAgents: financeTrend.reduce((sum, point) => sum + point.commissions + point.withdrawals, 0),
+    marketplacePaid: financeTrend.reduce((sum, point) => sum + point.marketplace, 0),
+  };
   const recentActivity = [
     ...recentReports.map((item) => ({ id: `report-${item.id}`, kind: 'Rapport', title: item.companyName, detail: item.agent.agentProfile ? `${item.agent.agentProfile.firstName} ${item.agent.agentProfile.lastName}` : item.agent.email, status: item.status, createdAt: item.createdAt, view: 'admin-reports' })),
     ...recentApplications.map((item) => ({ id: `application-${item.id}`, kind: 'Candidature', title: item.fullName, detail: 'Nouvelle candidature', status: item.status, createdAt: item.createdAt, view: 'admin-applications' })),
     ...recentWithdrawals.map((item) => ({ id: `withdrawal-${item.id}`, kind: 'Retrait', title: `${Number(item.amount).toLocaleString('fr-FR')} Ar`, detail: item.agent.agentProfile ? `${item.agent.agentProfile.firstName} ${item.agent.agentProfile.lastName}` : item.agent.email, status: item.status, createdAt: item.createdAt, view: 'admin-withdrawals' })),
-  ].sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime()).slice(0, 8);
-  response.json({ data: { pendingApplications: applications, pendingReports: reports, pendingWithdrawals: withdrawals, activeAgents: agents, totalPaid: Number(paid._sum.amount ?? 0), recentActivity } });
+    ...recentDeals.map((item) => ({ id: `deal-${item.id}`, kind: 'Collaboration', title: item.report.companyName, detail: 'Dossier de collaboration', status: item.status, createdAt: item.declaredAt, view: 'admin-collaboration' })),
+    ...recentOrders.map((item) => ({ id: `order-${item.id}`, kind: 'Commande', title: `Commande #${item.id}`, detail: `${Number(item.totalAmount ?? item.itemsAmount).toLocaleString('fr-FR')} Ar`, status: item.paymentStatus, createdAt: item.createdAt, view: 'admin-marketplace' })),
+    ...recentPosts.map((item) => ({ id: `post-${item.id}`, kind: 'Communauté', title: item.title, detail: 'Publication communautaire', status: item.isHidden ? 'ARCHIVEE' : 'EN_LIGNE', createdAt: item.createdAt, view: 'admin-community' })),
+  ].sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime()).slice(0, 12);
+  response.json({
+    data: {
+      periodDays,
+      periodStart: dateKeys[0],
+      pendingApplications: applications,
+      pendingReports: reports,
+      pendingWithdrawals: withdrawals,
+      pendingSubscriptions: subscriptions,
+      pendingOrders: ordersToReview,
+      openContentReports: contentReports,
+      activeAgents: agents,
+      totalPaid: Number(paid._sum.amount ?? 0),
+      periodStats,
+      activityTrend: activityTrend.map(({ messages: _messages, catalogViews: _catalogViews, reactions: _reactions, ...point }) => point),
+      engagementTrend: activityTrend.map(({ date, catalogViews, messages, reactions }) => ({ date, catalogViews, messages, reactions })),
+      financeTrend,
+      recentActivity,
+    },
+  });
 }
 
 export async function listApplications(_request: Request, response: Response) {
@@ -332,7 +452,18 @@ export async function updateReport(request: AuthRequest, response: Response) {
     return;
   }
 
-  const currentReport = await prisma.report.findUnique({ where: { id } });
+  const currentReport = await prisma.report.findUnique({
+    where: { id },
+    include: {
+      product: {
+        select: {
+          leadCommissionAmount: true,
+          saleCommissionAmount: true,
+          fullCycleCommissionAmount: true,
+        },
+      },
+    },
+  });
   if (!currentReport) { response.status(404).json({ error: 'Rapport introuvable' }); return; }
 
   if (status === 'VALIDE' && contractSigned !== true && !currentReport.contractSigned) {
@@ -393,11 +524,16 @@ export async function updateReport(request: AuthRequest, response: Response) {
       response.status(500).json({ error: 'Un montant de commission configuré est invalide.' });
       return;
     }
-    commissionAmount = currentReport.reportType === 'LEAD'
-      ? leadAmount
-      : currentReport.reportType === 'PROVIDED_CONTACT'
-        ? saleAmount
-        : leadAmount + saleAmount;
+    const productCommission = currentReport.product
+      ? commissionAmountForReportType(currentReport.reportType, currentReport.product)
+      : null;
+    commissionAmount = productCommission !== null
+      ? safeCommissionNumber(productCommission)
+      : currentReport.reportType === 'LEAD'
+        ? leadAmount
+        : currentReport.reportType === 'PROVIDED_CONTACT'
+          ? saleAmount
+          : leadAmount + saleAmount;
     if (!Number.isSafeInteger(commissionAmount)) {
       response.status(500).json({ error: 'Le montant de commission calculé dépasse la limite autorisée.' });
       return;

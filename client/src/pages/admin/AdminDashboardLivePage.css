@@ -1,0 +1,789 @@
+.app-shell .admin-analytics {
+  display: grid;
+  gap: 25px;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.app-shell .admin-analytics-hero {
+  position: relative;
+  display: flex;
+  min-height: 204px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 28px;
+  overflow: hidden;
+  padding: clamp(24px, 3.2vw, 40px);
+  border: 1px solid rgba(255, 255, 255, .1);
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse at 82% 18%, rgba(119, 106, 255, .32), transparent 34%),
+    radial-gradient(ellipse at 100% 100%, rgba(66, 144, 255, .22), transparent 42%),
+    linear-gradient(122deg, #17162d 0%, #232448 54%, #263b63 100%);
+  box-shadow: 0 20px 50px rgba(29, 34, 79, .2);
+  color: #fff;
+}
+
+.app-shell .admin-analytics-hero-copy,
+.app-shell .admin-analytics-toolbar {
+  position: relative;
+  z-index: 1;
+}
+
+.app-shell .admin-analytics-hero-copy {
+  max-width: 650px;
+}
+
+.app-shell .admin-analytics-eyebrow,
+.app-shell .admin-analytics-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 11px;
+  color: #a9a7d2;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .16em;
+}
+
+.app-shell .admin-analytics-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #73e4bd;
+  box-shadow: 0 0 0 4px rgba(115, 228, 189, .12), 0 0 13px rgba(115, 228, 189, .8);
+}
+
+.app-shell .admin-analytics-hero h1 {
+  margin: 0 0 9px;
+  color: #fff;
+  font-family: Manrope, sans-serif;
+  font-size: clamp(25px, 3vw, 35px);
+  font-weight: 800;
+  letter-spacing: -.045em;
+}
+
+.app-shell .admin-analytics-hero h1 span {
+  color: #f0cf75;
+  font-size: .72em;
+}
+
+.app-shell .admin-analytics-hero-copy > p:not(.admin-analytics-eyebrow) {
+  max-width: 570px;
+  margin: 0;
+  color: #c1c5dc;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.app-shell .admin-analytics-updated {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 21px;
+  color: #e0e1ee;
+  font-size: 10px;
+}
+
+.app-shell .admin-analytics-updated svg {
+  color: #9c99d8;
+}
+
+.app-shell .admin-analytics-updated span {
+  color: #999db9;
+}
+
+.app-shell .admin-analytics-toolbar {
+  display: grid;
+  justify-items: end;
+  gap: 10px;
+}
+
+.app-shell .admin-period-switch {
+  display: flex;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, .17);
+  border-radius: 12px;
+  background: rgba(15, 17, 40, .28);
+  backdrop-filter: blur(12px);
+}
+
+.app-shell .admin-period-switch button {
+  min-width: 43px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #c1c5dc;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 700;
+  transition: background .16s ease, color .16s ease, box-shadow .16s ease;
+}
+
+.app-shell .admin-period-switch button[aria-pressed="true"] {
+  background: #f3d37d;
+  color: #282443;
+  box-shadow: 0 3px 12px rgba(243, 211, 125, .2);
+}
+
+.app-shell .admin-analytics-refresh {
+  display: inline-flex;
+  min-height: 37px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 13px;
+  border: 1px solid rgba(255, 255, 255, .18);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .08);
+  color: #f4f3fc;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 700;
+  backdrop-filter: blur(12px);
+}
+
+.app-shell .admin-analytics-refresh:hover:not(:disabled) {
+  background: rgba(255, 255, 255, .15);
+}
+
+.app-shell .admin-analytics-refresh:disabled {
+  cursor: wait;
+  opacity: .7;
+}
+
+.app-shell .admin-analytics-refresh .is-spinning {
+  animation: admin-analytics-spin .9s linear infinite;
+}
+
+.app-shell .admin-analytics-hero-orbit {
+  position: absolute;
+  right: 15%;
+  bottom: -240px;
+  width: 410px;
+  height: 410px;
+  pointer-events: none;
+}
+
+.app-shell .admin-analytics-hero-orbit i {
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgba(200, 202, 255, .1);
+  border-radius: 50%;
+}
+
+.app-shell .admin-analytics-hero-orbit i:nth-child(2) {
+  inset: 32px;
+  border-color: rgba(240, 207, 117, .15);
+}
+
+.app-shell .admin-analytics-hero-orbit i:nth-child(3) {
+  inset: 67px;
+  border-color: rgba(200, 202, 255, .12);
+}
+
+.app-shell .admin-analytics-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 15px;
+  border: 1px solid color-mix(in srgb, #d87070 26%, var(--line));
+  border-radius: 12px;
+  background: color-mix(in srgb, #d87070 8%, var(--surface));
+  color: #b94d57;
+  font-size: 12px;
+}
+
+.app-shell .admin-analytics-section-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.app-shell .admin-analytics-section-heading .admin-analytics-kicker {
+  margin-bottom: 5px;
+  color: var(--color-primary-violet);
+  font-size: 8px;
+}
+
+.app-shell .admin-analytics-section-heading h2 {
+  margin: 0;
+  color: var(--ink);
+  font-family: Manrope, sans-serif;
+  font-size: clamp(16px, 1.5vw, 20px);
+  font-weight: 800;
+  letter-spacing: -.035em;
+}
+
+.app-shell .admin-analytics-section-heading > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.app-shell .admin-analytics-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px;
+  margin-top: -13px;
+}
+
+.app-shell .admin-analytics-kpi {
+  min-width: 0;
+  padding: 16px 17px 15px;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: var(--surface);
+  box-shadow: var(--shadow-soft);
+  transition: border-color .17s ease, transform .17s ease, box-shadow .17s ease;
+}
+
+.app-shell .admin-analytics-kpi:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--color-primary-violet) 26%, var(--line));
+  box-shadow: 0 12px 30px rgba(32, 38, 80, .08);
+}
+
+.app-shell .admin-analytics-kpi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.app-shell .admin-analytics-kpi-icon,
+.app-shell .admin-analytics-kpi-top > button {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 0;
+  border-radius: 11px;
+}
+
+.app-shell .admin-analytics-kpi-icon svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.9;
+}
+
+.app-shell .admin-analytics-kpi-top > button {
+  width: 29px;
+  height: 29px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.app-shell .admin-analytics-kpi-top > button:hover {
+  background: var(--surface-muted);
+  color: var(--ink);
+}
+
+.app-shell .admin-analytics-kpi p {
+  margin: 13px 0 4px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.app-shell .admin-analytics-kpi > strong {
+  display: block;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: Manrope, sans-serif;
+  font-size: clamp(20px, 2vw, 26px);
+  font-weight: 800;
+  letter-spacing: -.045em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-shell .admin-analytics-kpi > small {
+  display: block;
+  overflow: hidden;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-shell .admin-analytics-kpi.tone-violet .admin-analytics-kpi-icon { background: #f0edff; color: #735ce0; }
+.app-shell .admin-analytics-kpi.tone-blue .admin-analytics-kpi-icon { background: #eaf3ff; color: #4688db; }
+.app-shell .admin-analytics-kpi.tone-teal .admin-analytics-kpi-icon { background: #e6f8f3; color: #159b87; }
+.app-shell .admin-analytics-kpi.tone-amber .admin-analytics-kpi-icon { background: #fff5e3; color: #bf8732; }
+.app-shell .admin-analytics-kpi.tone-indigo .admin-analytics-kpi-icon { background: #edeeff; color: #666bd0; }
+.app-shell .admin-analytics-kpi.tone-rose .admin-analytics-kpi-icon { background: #fff0f3; color: #d65e7e; }
+.app-shell .admin-analytics-kpi.tone-cyan .admin-analytics-kpi-icon { background: #e9f8fc; color: #3296aa; }
+.app-shell .admin-analytics-kpi.tone-gold .admin-analytics-kpi-icon { background: #fff6db; color: #ad842b; }
+
+.app-shell .admin-analytics-kpi.skeleton {
+  display: grid;
+  align-content: space-between;
+  gap: 13px;
+  min-height: 142px;
+}
+
+.app-shell .admin-analytics-kpi.skeleton i,
+.app-shell .admin-analytics-chart-skeleton i {
+  display: block;
+  height: 10px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--surface-muted), color-mix(in srgb, var(--line) 75%, var(--surface)), var(--surface-muted));
+  background-size: 200% 100%;
+  animation: admin-analytics-shimmer 1.6s ease infinite;
+}
+
+.app-shell .admin-analytics-kpi.skeleton i:first-child { width: 40%; }
+.app-shell .admin-analytics-kpi.skeleton i:nth-child(2) { width: 65%; height: 25px; }
+.app-shell .admin-analytics-kpi.skeleton i:last-child { width: 82%; }
+
+.app-shell .admin-analytics-chart-section {
+  display: grid;
+  gap: 14px;
+}
+
+.app-shell .admin-analytics-chart-section > .admin-analytics-section-heading > span {
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.app-shell .admin-analytics-chart-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.app-shell .admin-analytics-chart-card,
+.app-shell .admin-analytics-operations,
+.app-shell .admin-analytics-portfolio,
+.app-shell .admin-analytics-recent {
+  min-width: 0;
+  padding: 19px 20px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-soft);
+}
+
+.app-shell .admin-analytics-chart-card:last-child {
+  grid-column: 1 / -1;
+}
+
+.app-shell .admin-analytics-chart-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.app-shell .admin-analytics-chart-heading h3 {
+  margin: 0;
+  color: var(--ink);
+  font-family: Manrope, sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+}
+
+.app-shell .admin-analytics-chart-heading p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.app-shell .admin-analytics-chart-range {
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.app-shell .admin-analytics-svg-wrap {
+  width: 100%;
+  margin-top: 11px;
+  overflow: hidden;
+}
+
+.app-shell .admin-analytics-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.app-shell .admin-analytics-grid-line {
+  stroke: var(--line);
+  stroke-dasharray: 4 5;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.app-shell .admin-analytics-axis-label {
+  fill: var(--muted);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 10px;
+}
+
+.app-shell .admin-analytics-axis-label.date {
+  font-size: 9px;
+}
+
+.app-shell .admin-analytics-legend {
+  display: flex;
+  min-height: 27px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 15px;
+  padding-left: 47px;
+}
+
+.app-shell .admin-analytics-legend button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 9px;
+  opacity: .55;
+}
+
+.app-shell .admin-analytics-legend button.is-visible {
+  color: var(--ink);
+  opacity: 1;
+}
+
+.app-shell .admin-analytics-legend button i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.app-shell .admin-analytics-chart-skeleton {
+  display: grid;
+  height: 230px;
+  align-content: space-between;
+  padding: 24px 0 12px;
+}
+
+.app-shell .admin-analytics-chart-skeleton i {
+  width: 100%;
+  height: 1px;
+}
+
+.app-shell .admin-analytics-chart-skeleton i:nth-child(2) { width: 100%; }
+.app-shell .admin-analytics-chart-skeleton i:last-child { width: 100%; }
+
+.app-shell .admin-analytics-chart-empty {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  text-align: center;
+}
+
+.app-shell .admin-analytics-lower-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.13fr) minmax(0, .87fr);
+  gap: 14px;
+}
+
+.app-shell .admin-analytics-operations,
+.app-shell .admin-analytics-portfolio {
+  padding: 20px 22px;
+}
+
+.app-shell .admin-analytics-total-pending {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, #e6b456 28%, var(--line));
+  border-radius: 11px;
+  background: color-mix(in srgb, #e6b456 11%, var(--surface));
+  color: #b17c29;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.app-shell .admin-analytics-queue {
+  display: grid;
+  margin-top: 13px;
+}
+
+.app-shell .admin-analytics-queue-item {
+  display: grid;
+  grid-template-columns: 31px minmax(0, 1fr) auto 16px;
+  min-height: 49px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+  transition: color .15s ease, padding .15s ease;
+}
+
+.app-shell .admin-analytics-queue-item:last-child { border-bottom: 0; }
+.app-shell .admin-analytics-queue-item:hover { padding-right: 3px; color: var(--color-primary-violet); }
+
+.app-shell .admin-analytics-queue-icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 9px;
+}
+
+.app-shell .admin-analytics-queue-icon svg { width: 15px; height: 15px; }
+.app-shell .admin-analytics-queue-icon.blue { background: #eaf3ff; color: #4688db; }
+.app-shell .admin-analytics-queue-icon.violet { background: #f0edff; color: #735ce0; }
+.app-shell .admin-analytics-queue-icon.teal { background: #e6f8f3; color: #159b87; }
+.app-shell .admin-analytics-queue-icon.gold { background: #fff6db; color: #ad842b; }
+.app-shell .admin-analytics-queue-icon.rose { background: #fff0f3; color: #d65e7e; }
+.app-shell .admin-analytics-queue-icon.indigo { background: #edeeff; color: #666bd0; }
+.app-shell .admin-analytics-queue-item > span:nth-child(2) { overflow: hidden; font-size: 10px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.app-shell .admin-analytics-queue-item > b { color: var(--ink); font-size: 12px; }
+.app-shell .admin-analytics-queue-item > svg { color: var(--muted); }
+
+.app-shell .admin-analytics-portfolio > .admin-analytics-section-heading > svg {
+  color: var(--color-primary-violet);
+}
+
+.app-shell .admin-analytics-pulse-list {
+  display: grid;
+  gap: 4px;
+  margin-top: 13px;
+}
+
+.app-shell .admin-analytics-pulse {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.app-shell .admin-analytics-pulse:last-child { border-bottom: 0; }
+
+.app-shell .admin-analytics-pulse-icon {
+  display: grid;
+  width: 31px;
+  height: 31px;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--surface-muted);
+  color: var(--color-primary-violet);
+}
+
+.app-shell .admin-analytics-pulse-icon svg { width: 15px; height: 15px; }
+.app-shell .admin-analytics-pulse > div { display: grid; gap: 3px; }
+.app-shell .admin-analytics-pulse > div span { color: var(--ink); font-size: 10px; font-weight: 700; }
+.app-shell .admin-analytics-pulse > div small { color: var(--muted); font-size: 9px; }
+.app-shell .admin-analytics-pulse > strong { color: var(--ink); font-family: Manrope, sans-serif; font-size: 12px; font-weight: 800; }
+
+.app-shell .admin-analytics-privacy-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 11px;
+  padding: 10px 11px;
+  border: 1px solid color-mix(in srgb, var(--color-primary-violet) 14%, var(--line));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-primary-violet) 5%, var(--surface));
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.app-shell .admin-analytics-privacy-note svg { flex: 0 0 auto; color: var(--color-primary-violet); }
+
+.app-shell .admin-analytics-recent {
+  padding: 20px 22px 10px;
+}
+
+.app-shell .admin-analytics-recent > .admin-analytics-section-heading {
+  margin-bottom: 10px;
+}
+
+.app-shell .admin-analytics-timeline {
+  display: grid;
+}
+
+.app-shell .admin-analytics-event {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) minmax(85px, auto) 112px 17px;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 8px 4px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+
+.app-shell .admin-analytics-event:hover {
+  background: var(--surface-muted);
+}
+
+.app-shell .admin-analytics-event-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--surface-muted);
+  color: var(--color-primary-violet);
+}
+
+.app-shell .admin-analytics-event-icon.event-rapport { background: #eaf3ff; color: #4688db; }
+.app-shell .admin-analytics-event-icon.event-commande { background: #fff5e3; color: #bf8732; }
+.app-shell .admin-analytics-event-icon.event-retrait { background: #e6f8f3; color: #159b87; }
+.app-shell .admin-analytics-event-icon.event-candidature { background: #f0edff; color: #735ce0; }
+.app-shell .admin-analytics-event-icon.event-collaboration { background: #e9f8fc; color: #3296aa; }
+.app-shell .admin-analytics-event-icon.event-communauté { background: #fff0f3; color: #d65e7e; }
+
+.app-shell .admin-analytics-event-copy {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.app-shell .admin-analytics-event-copy strong {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-shell .admin-analytics-event-copy small,
+.app-shell .admin-analytics-event time {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-shell .admin-analytics-event-status {
+  justify-self: start;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 750;
+}
+
+.app-shell .admin-analytics-event > svg:last-child {
+  color: var(--muted);
+}
+
+.app-shell .admin-analytics-loading {
+  margin: 19px 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.app-shell.theme-dark .admin-analytics-kpi.tone-violet .admin-analytics-kpi-icon { background: rgba(139, 115, 239, .16); }
+.app-shell.theme-dark .admin-analytics-kpi.tone-blue .admin-analytics-kpi-icon { background: rgba(79, 156, 245, .15); }
+.app-shell.theme-dark .admin-analytics-kpi.tone-teal .admin-analytics-kpi-icon { background: rgba(18, 184, 166, .14); }
+.app-shell.theme-dark .admin-analytics-kpi.tone-amber .admin-analytics-kpi-icon { background: rgba(240, 169, 79, .14); }
+.app-shell.theme-dark .admin-analytics-kpi.tone-indigo .admin-analytics-kpi-icon { background: rgba(102, 107, 208, .16); }
+.app-shell.theme-dark .admin-analytics-kpi.tone-rose .admin-analytics-kpi-icon { background: rgba(238, 112, 148, .14); }
+.app-shell.theme-dark .admin-analytics-kpi.tone-cyan .admin-analytics-kpi-icon { background: rgba(50, 150, 170, .16); }
+.app-shell.theme-dark .admin-analytics-kpi.tone-gold .admin-analytics-kpi-icon { background: rgba(173, 132, 43, .16); }
+.app-shell.theme-dark .admin-analytics-queue-icon.blue,
+.app-shell.theme-dark .admin-analytics-event-icon.event-rapport { background: rgba(70, 136, 219, .15); }
+.app-shell.theme-dark .admin-analytics-queue-icon.violet,
+.app-shell.theme-dark .admin-analytics-event-icon.event-candidature { background: rgba(115, 92, 224, .16); }
+.app-shell.theme-dark .admin-analytics-queue-icon.teal,
+.app-shell.theme-dark .admin-analytics-event-icon.event-retrait { background: rgba(21, 155, 135, .15); }
+.app-shell.theme-dark .admin-analytics-queue-icon.gold,
+.app-shell.theme-dark .admin-analytics-event-icon.event-commande { background: rgba(191, 135, 50, .15); }
+.app-shell.theme-dark .admin-analytics-queue-icon.rose,
+.app-shell.theme-dark .admin-analytics-event-icon.event-communauté { background: rgba(214, 94, 126, .15); }
+.app-shell.theme-dark .admin-analytics-queue-icon.indigo,
+.app-shell.theme-dark .admin-analytics-event-icon.event-collaboration { background: rgba(102, 107, 208, .16); }
+
+@keyframes admin-analytics-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes admin-analytics-shimmer {
+  to { background-position: -200% 0; }
+}
+
+@media (max-width: 1080px) {
+  .app-shell .admin-analytics-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .app-shell .admin-analytics-chart-grid { grid-template-columns: minmax(0, 1fr); }
+  .app-shell .admin-analytics-chart-card:last-child { grid-column: auto; }
+}
+
+@media (max-width: 760px) {
+  .app-shell .admin-analytics { gap: 19px; }
+  .app-shell .admin-analytics-hero { min-height: 0; flex-direction: column; padding: 24px; }
+  .app-shell .admin-analytics-toolbar { width: 100%; grid-template-columns: 1fr auto; align-items: center; justify-items: stretch; }
+  .app-shell .admin-period-switch { justify-content: space-between; }
+  .app-shell .admin-period-switch button { flex: 1; }
+  .app-shell .admin-analytics-refresh { white-space: nowrap; }
+  .app-shell .admin-analytics-hero-orbit { right: -120px; bottom: -270px; }
+  .app-shell .admin-analytics-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .app-shell .admin-analytics-lower-grid { grid-template-columns: minmax(0, 1fr); }
+  .app-shell .admin-analytics-chart-card,
+  .app-shell .admin-analytics-operations,
+  .app-shell .admin-analytics-portfolio,
+  .app-shell .admin-analytics-recent { padding: 16px; }
+}
+
+@media (max-width: 520px) {
+  .app-shell .admin-analytics-hero { border-radius: 18px; padding: 20px 17px; }
+  .app-shell .admin-analytics-hero h1 { font-size: 24px; }
+  .app-shell .admin-analytics-updated { flex-wrap: wrap; margin-top: 15px; }
+  .app-shell .admin-analytics-updated span { flex-basis: 100%; padding-left: 21px; }
+  .app-shell .admin-analytics-section-heading { align-items: flex-start; }
+  .app-shell .admin-analytics-section-heading > span { max-width: 45%; font-size: 9px; text-align: right; }
+  .app-shell .admin-analytics-kpis { gap: 8px; }
+  .app-shell .admin-analytics-kpi { padding: 12px; border-radius: 14px; }
+  .app-shell .admin-analytics-kpi > strong { font-size: 20px; }
+  .app-shell .admin-analytics-kpi > small { font-size: 8px; }
+  .app-shell .admin-analytics-chart-heading h3 { font-size: 12px; }
+  .app-shell .admin-analytics-chart-heading p { max-width: 220px; line-height: 1.45; }
+  .app-shell .admin-analytics-legend { gap: 5px 11px; padding-left: 0; }
+  .app-shell .admin-analytics-event { grid-template-columns: 30px minmax(0, 1fr) 16px; gap: 8px; }
+  .app-shell .admin-analytics-event-status,
+  .app-shell .admin-analytics-event time { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell .admin-analytics *,
+  .app-shell .admin-analytics *::before,
+  .app-shell .admin-analytics *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}

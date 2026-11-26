@@ -92,7 +92,7 @@
 .client-confirmation-input { width: 100%; min-height: 54px; padding: .75rem 1rem; border: 1px solid var(--color-border); border-radius: var(--radius-12); font-size: 1.2rem; letter-spacing: .2em; text-align: center; }
 .client-confirmation-input:focus { outline: 3px solid rgba(155, 111, 240, .24); border-color: var(--color-primary-violet); }
 .client-confirmation-actions { display: grid; gap: .65rem; }
-.client-confirmation-actions .ui-button { width: 100%; min-height: 50px; border-radius: var(--radius-12); }
+.client-confirmation-actions .ui-button { width: 100%; min-height: 50px; border-radius: var(--ds-radius-control); }
 .client-confirmation-error { color: var(--color-error); }
 .client-confirmation-success { color: var(--color-success); }
 @media (min-width: 520px) {
@@ -340,7 +340,6 @@
 .collaboration-request-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; margin-top: auto; }
 .collaboration-request-actions > :first-child { grid-column: 1 / -1; }
 .collaboration-request-actions .collaboration-action { min-height: 46px; }
-.collaboration-request-actions .ui-button-primary { box-shadow: 0 6px 16px rgba(111, 78, 196, .16); }
 .collaboration-empty {
   padding-block: clamp(2rem, 6vw, 3.5rem);
   border-style: dashed;

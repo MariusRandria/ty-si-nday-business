@@ -1,5 +1,5 @@
 import { lazy, useEffect, useState } from 'react'
-import api, { ApiRequestError, type CollaborationSuppliedDeal } from './api/client'
+import api, { API_ERROR_MESSAGE, ApiRequestError, type CollaborationSuppliedDeal } from './api/client'
 const Sidebar = lazy(() => import('./components/layout/Sidebar'))
 const Topbar = lazy(() => import('./components/layout/Topbar'))
 const MobileBottomNav = lazy(() => import('./components/layout/MobileBottomNav'))
@@ -9,9 +9,11 @@ const CommunityChat = lazy(() => import('./pages/CommunityChat'))
 const ProspectsPage = lazy(() => import('./pages/ProspectsPage'))
 const SubscriptionPage = lazy(() => import('./pages/SubscriptionPage'))
 const ProductsPage = lazy(() => import('./pages/ProductsPage'))
+const MarketplacePage = lazy(() => import('./pages/MarketplacePage'))
 const ReportsPage = lazy(() => import('./pages/ReportsPage'))
 const DashboardPage = lazy(() => import('./pages/AgentPages').then(({ DashboardPage }) => ({ default: DashboardPage })))
 const ProfilePage = lazy(() => import('./pages/AgentPages').then(({ ProfilePage }) => ({ default: ProfilePage })))
+const AgentSettingsPage = lazy(() => import('./pages/AgentSettingsPage'))
 const WalletPage = lazy(() => import('./pages/AgentPages').then(({ WalletPage }) => ({ default: WalletPage })))
 const AdminSidebar = lazy(() => import('./components/layout/AdminSidebar'))
 const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardLivePage'))
@@ -19,17 +21,24 @@ const AdminApplicationsPage = lazy(() => import('./pages/admin/AdminApplications
 const AdminReportsPage = lazy(() => import('./pages/admin/AdminReportsPage'))
 const AdminWithdrawalsPage = lazy(() => import('./pages/admin/AdminWithdrawalsPage'))
 const AdminProductsPage = lazy(() => import('./pages/admin/AdminProductsPage'))
+const AdminMarketplacePage = lazy(() => import('./pages/admin/AdminMarketplacePage'))
 const AdminProspectsPage = lazy(() => import('./pages/admin/AdminProspectsPage'))
 const AdminSubscriptionsPage = lazy(() => import('./pages/admin/AdminSubscriptionsPage'))
 const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage'))
 const AdminCommunityPage = lazy(() => import('./pages/admin/AdminCommunityPage'))
 const AdminCollaborationReviewPage = lazy(() => import('./pages/admin/AdminCollaborationReviewPage'))
+const AdminSignedContractsPage = lazy(() => import('./pages/admin/AdminSignedContractsPage'))
+const AdminCollaborationTeamPage = lazy(() => import('./pages/admin/AdminCollaborationTeamPage'))
 const AdminTotpPage = lazy(() => import('./pages/admin/AdminTotpPage'))
 import type { Report, View } from './types/report'
 import type { SessionUser } from './api/client'
+import { I18nProvider } from './i18n'
 import { FeedbackCenter } from './components/ui/FeedbackCenter'
+import { AgentPresenceProvider } from './components/ui/AgentPresenceProvider'
+import { StartupLoadingScreen } from './components/ui/StartupLoadingScreen'
 const AuthPage = lazy(() => import('./pages/AuthPage'))
 const ActivateAccountPage = lazy(() => import('./pages/ActivateAccountPage'))
+const LegalPage = lazy(() => import('./pages/LegalPage'))
 const CollaborationCommissionsPage = lazy(() => import('./pages/CollaborationCommissionsPage'))
 const CollaborationSupplierHomePage = lazy(() => import('./pages/CollaborationSupplierHomePage'))
 const CollaborationAccessRequestsPage = lazy(() => import('./pages/CollaborationAccessRequestsPage'))
@@ -41,6 +50,7 @@ const CollaborationLostPage = lazy(() => import('./pages/CollaborationLostPage')
 import ClientConfirmationPage from './pages/ClientConfirmationPage'
 import './App.css'
 import './console-redesign.css'
+import './agent-portal-polish.css'
 
 function readStoredUser(): SessionUser | null {
   try {
@@ -54,11 +64,19 @@ function readStoredUser(): SessionUser | null {
 }
 
 function getPortalFromLocation(): 'agent' | 'admin' {
-  return window.location.port === '5175' ? 'admin' : 'agent'
+  return window.location.port === '5175' || new URLSearchParams(window.location.search).get('portal') === 'admin' ? 'admin' : 'agent'
 }
 
 function isAdminRole(role?: string | null): boolean {
-  return !!role && ['ADMIN', 'SUPER_ADMIN'].includes(role)
+  return !!role && ['ADMIN', 'SUPER_ADMIN', 'SALES_REVIEWER', 'SALES_SIGNER'].includes(role)
+}
+
+function isSalesStaffRole(role: SessionUser['role']): boolean {
+  return role === 'SALES_REVIEWER' || role === 'SALES_SIGNER'
+}
+
+function adminLandingView(role: SessionUser['role']): View {
+  return isSalesStaffRole(role) ? 'admin-collaboration' : 'admin-dashboard'
 }
 
 function getInitialTheme(): 'light' | 'dark' {
@@ -72,14 +90,18 @@ function AuthenticatedApp() {
   const storedUser = readStoredUser()
   const storedIsAdmin = storedUser ? isAdminRole(storedUser.role) : false
   const initialIsAdmin = portal === 'admin' ? storedIsAdmin : false
-  const [view, setView] = useState<View>(initialIsAdmin ? 'admin-dashboard' : 'collaboration-home')
+  const [view, setView] = useState<View>(initialIsAdmin && storedUser ? adminLandingView(storedUser.role) : 'community')
   const [notificationTarget, setNotificationTarget] = useState<{ postId?: number; conversationId?: number; dealId?: number } | null>(null)
+  const [chatAgentTarget, setChatAgentTarget] = useState<number | null>(null)
   const [selectedCollaborationDeal, setSelectedCollaborationDeal] = useState<CollaborationSuppliedDeal | null>(null)
   const [selectedCollaborationDealId, setSelectedCollaborationDealId] = useState<number | null>(null)
   const [selectedCloserDealStatus, setSelectedCloserDealStatus] = useState<string | null>(null)
   const [pendingRequestCount, setPendingRequestCount] = useState(0)
+  const [messageUnreadCount, setMessageUnreadCount] = useState(0)
   const [reports, setReports] = useState<Report[]>([])
   const [apiOnline, setApiOnline] = useState(false)
+  const [startupPending, setStartupPending] = useState(true)
+  const [startupOffline, setStartupOffline] = useState(false)
   const [showNewReport, setShowNewReport] = useState(false)
   const [session, setSession] = useState<{ token: string; user: SessionUser } | null>(() => {
     const token = window.localStorage.getItem('innovcom-token')
@@ -106,12 +128,19 @@ function AuthenticatedApp() {
   }, [mobileNavOpen])
   const navigate = (nextView: View) => {
     setNotificationTarget(null)
+    setChatAgentTarget(null)
     if (!['collaboration-detail', 'collaboration-closing-report', 'collaboration-lost'].includes(nextView)) {
       setSelectedCollaborationDeal(null)
       setSelectedCollaborationDealId(null)
       setSelectedCloserDealStatus(null)
     }
     setView(nextView)
+    setMobileNavOpen(false)
+  }
+  const openChatWithAgent = (agentId: number) => {
+    setNotificationTarget(null)
+    setChatAgentTarget(agentId)
+    setView('messages')
     setMobileNavOpen(false)
   }
   const openCollaborationDeal = (dealId: number, deal: CollaborationSuppliedDeal | null = null) => {
@@ -131,7 +160,7 @@ function AuthenticatedApp() {
     setMobileNavOpen(false)
   }
   const toggleTheme = () => setTheme((current) => { const next = current === 'light' ? 'dark' : 'light'; window.localStorage.setItem('innovcom-theme', next); return next })
-  const handleLogin = (token: string, user: SessionUser) => { const userIsAdmin = isAdminRole(user.role); if ((portal === 'admin') !== userIsAdmin) return false; window.localStorage.setItem('innovcom-token', token); window.localStorage.setItem('innovcom-user', JSON.stringify(user)); setSession({ token, user }); setIsAdmin(userIsAdmin); setPendingRequestCount(0); setView(userIsAdmin ? 'admin-dashboard' : 'collaboration-home'); return true }
+  const handleLogin = (token: string, user: SessionUser) => { const userIsAdmin = isAdminRole(user.role); if ((portal === 'admin') !== userIsAdmin) return false; window.localStorage.setItem('innovcom-token', token); window.localStorage.setItem('innovcom-user', JSON.stringify(user)); setSession({ token, user }); setIsAdmin(userIsAdmin); setPendingRequestCount(0); setView(userIsAdmin ? adminLandingView(user.role) : 'community'); return true }
   useEffect(() => {
     const user = readStoredUser()
     if (!user) return
@@ -140,7 +169,7 @@ function AuthenticatedApp() {
       window.localStorage.removeItem('innovcom-user')
       setSession(null)
       setIsAdmin(false)
-      setView('collaboration-home')
+      setView('community')
     }
   }, [portal])
   const sessionToken = session?.token
@@ -183,24 +212,62 @@ function AuthenticatedApp() {
     }
   }, [sessionToken, isAdmin])
   useEffect(() => {
-    api.health().then(setApiOnline).catch(() => setApiOnline(false))
-    if (!session) return
-    api.reports().then(setReports).catch((caught) => {
-      if (caught instanceof ApiRequestError && caught.status === 401) {
-        window.localStorage.removeItem('innovcom-token')
-        window.localStorage.removeItem('innovcom-user')
-        setSession(null)
-        setIsAdmin(false)
+    let active = true
+    let finished = false
+    let minimumDelayTimer: number | undefined
+    const startedAt = performance.now()
+    const minimumDuration = 450
+    const maximumDuration = 3000
+    const finishStartup = (offline = false) => {
+      if (!active || finished) return
+      finished = true
+      if (offline) setStartupOffline(true)
+      window.clearTimeout(maximumDelayTimer)
+      const remaining = Math.max(0, minimumDuration - (performance.now() - startedAt))
+      if (remaining === 0) {
+        setStartupPending(false)
         return
       }
-      const message = caught instanceof Error ? caught.message : 'Impossible de charger les rapports.'
-      window.dispatchEvent(new CustomEvent('innovcom:toast', { detail: { message, tone: 'error' } }))
-    })
+      minimumDelayTimer = window.setTimeout(() => {
+        if (active) setStartupPending(false)
+      }, remaining)
+    }
+    const maximumDelayTimer = window.setTimeout(() => finishStartup(true), maximumDuration)
+    api.health().then((online) => {
+      if (active) {
+        setApiOnline(online)
+        setStartupOffline(!online)
+      }
+    }).catch(() => {
+      if (active) {
+        setApiOnline(false)
+        setStartupOffline(true)
+      }
+    }).finally(finishStartup)
+    if (session) {
+      api.reports().then(setReports).catch((caught) => {
+        if (caught instanceof ApiRequestError && caught.status === 401) {
+          window.localStorage.removeItem('innovcom-token')
+          window.localStorage.removeItem('innovcom-user')
+          setSession(null)
+          setIsAdmin(false)
+          return
+        }
+        const message = caught instanceof Error ? caught.message : 'Impossible de charger les rapports.'
+        window.dispatchEvent(new CustomEvent('innovcom:toast', { detail: { message, tone: 'error' } }))
+      })
+    }
+    return () => {
+      active = false
+      window.clearTimeout(maximumDelayTimer)
+      if (minimumDelayTimer !== undefined) window.clearTimeout(minimumDelayTimer)
+    }
   }, [session?.token])
   useEffect(() => {
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<{ view: View; postId?: number; conversationId?: number; dealId?: number }>).detail
       setNotificationTarget({ postId: detail.postId, conversationId: detail.conversationId, dealId: detail.dealId })
+      setChatAgentTarget(null)
       if (detail.dealId) {
         setSelectedCollaborationDealId(detail.dealId)
         setSelectedCollaborationDeal(null)
@@ -215,11 +282,16 @@ function AuthenticatedApp() {
     const params = new URLSearchParams(window.location.search)
     const activationToken = params.get('activationToken')
     if (activationToken) return <ActivateAccountPage email={params.get('activationEmail') ?? ''} token={activationToken} onLogin={handleLogin} />
-    return <AuthPage onLogin={handleLogin} portal={portal} />
+    if (startupPending) return <StartupLoadingScreen theme={theme} />
+    return <>
+      {startupOffline && <div className="startup-offline-notice" role="alert">{API_ERROR_MESSAGE}</div>}
+      <AuthPage onLogin={handleLogin} portal={portal} />
+    </>
   }
   if (isAdmin) {
-    const adminPage = view === 'admin-dashboard' ? <AdminDashboardPage onNavigate={navigate} /> : view === 'admin-applications' ? <AdminApplicationsPage /> : view === 'admin-reports' ? <AdminReportsPage /> : view === 'admin-collaboration' ? <AdminCollaborationReviewPage /> : view === 'admin-security' ? <AdminTotpPage /> : view === 'admin-withdrawals' ? <AdminWithdrawalsPage /> : view === 'admin-products' ? <AdminProductsPage /> : view === 'admin-prospects' ? <AdminProspectsPage /> : view === 'admin-subscriptions' ? <AdminSubscriptionsPage /> : view === 'admin-community' ? <AdminCommunityPage /> : <AdminSettingsPage />
-    return <div className={`app-shell theme-${theme} ${mobileNavOpen ? 'mobile-nav-open' : ''}`}><AdminSidebar view={view} onNavigate={navigate} mobileOpen={mobileNavOpen} onMobileClose={() => setMobileNavOpen(false)} /><button className="mobile-nav-backdrop" type="button" aria-label="Fermer le menu" onClick={() => setMobileNavOpen(false)} /><main className="main-content"><Topbar view={view} apiOnline={apiOnline} theme={theme} onToggleTheme={toggleTheme} user={session.user} onNavigate={navigate} onMobileMenu={() => setMobileNavOpen(true)} /><div className="content-wrap">{adminPage}</div></main><MobileBottomNav admin view={view} onNavigate={navigate} /><FeedbackCenter /></div>
+    const salesStaff = isSalesStaffRole(session.user.role)
+    const adminPage = view === 'admin-dashboard' ? <AdminDashboardPage onNavigate={navigate} /> : view === 'admin-applications' ? <AdminApplicationsPage /> : view === 'admin-reports' ? <AdminReportsPage /> : view === 'admin-collaboration' ? <AdminCollaborationReviewPage userRole={session.user.role} /> : view === 'admin-signed-contracts' ? <AdminSignedContractsPage /> : view === 'admin-collaboration-team' ? <AdminCollaborationTeamPage /> : view === 'admin-security' ? <AdminTotpPage /> : view === 'admin-withdrawals' ? <AdminWithdrawalsPage /> : view === 'admin-products' ? <AdminProductsPage /> : view === 'admin-marketplace' ? <AdminMarketplacePage /> : view === 'admin-prospects' ? <AdminProspectsPage /> : view === 'admin-subscriptions' ? <AdminSubscriptionsPage /> : view === 'admin-community' ? <AdminCommunityPage /> : <AdminSettingsPage />
+    return <div className={`app-shell theme-${theme} ${mobileNavOpen ? 'mobile-nav-open' : ''}`}><AdminSidebar view={view} userRole={session.user.role} onNavigate={navigate} mobileOpen={mobileNavOpen} onMobileClose={() => setMobileNavOpen(false)} /><button className="mobile-nav-backdrop" type="button" aria-label="Fermer le menu" onClick={() => setMobileNavOpen(false)} /><main className="main-content"><Topbar view={view} apiOnline={apiOnline} theme={theme} onToggleTheme={toggleTheme} user={session.user} onNavigate={navigate} onMobileMenu={() => setMobileNavOpen(true)} messageUnread={messageUnreadCount} onMessageUnreadChange={setMessageUnreadCount} /><div className="content-wrap">{adminPage}</div></main>{!salesStaff && <MobileBottomNav admin view={view} onNavigate={navigate} />}<FeedbackCenter /></div>
   }
   const page = view === 'collaboration-home'
     ? <CollaborationSupplierHomePage onOpenDeal={(deal) => openCollaborationDeal(deal.dealId, deal)} onOpenRequests={() => navigate('collaboration-requests')} pendingRequestCount={pendingRequestCount} />
@@ -242,15 +314,18 @@ function AuthenticatedApp() {
     ? <DashboardPage reports={visibleReports} user={session.user} onNewReport={() => setShowNewReport(true)} onViewReports={() => navigate('reports')} />
     : view === 'reports'
       ? <ReportsPage reports={visibleReports} onNewReport={() => setShowNewReport(true)} />
-        : view === 'products' ? <ProductsPage /> : view === 'prospects' ? <ProspectsPage onSubscribe={() => navigate('subscription')} /> : view === 'subscription' ? <SubscriptionPage onOpenProspects={() => navigate('prospects')} /> : view === 'community' ? <CommunityPage onOpenChat={() => navigate('messages')} focusPostId={notificationTarget?.postId} currentUserId={session.user.id} /> : view === 'messages' ? <CommunityChat currentUserId={session.user.id} initialConversationId={notificationTarget?.conversationId} /> : view === 'wallet' ? <WalletPage /> : view === 'commissions' ? <CollaborationCommissionsPage /> : <ProfilePage user={session.user} onUserUpdate={(user) => { window.localStorage.setItem('innovcom-user', JSON.stringify(user)); setSession((current) => current ? { ...current, user } : current) }} />
-      return <div className={`app-shell theme-${theme} ${mobileNavOpen ? 'mobile-nav-open' : ''}`}><Sidebar view={view} onNavigate={navigate} mobileOpen={mobileNavOpen} onMobileClose={() => setMobileNavOpen(false)} pendingRequestCount={pendingRequestCount} /><button className="mobile-nav-backdrop" type="button" aria-label="Fermer le menu" onClick={() => setMobileNavOpen(false)} /><main className="main-content"><Topbar view={view} apiOnline={apiOnline} theme={theme} onToggleTheme={toggleTheme} user={session.user} onNavigate={navigate} onMobileMenu={() => setMobileNavOpen(true)} /><div className="content-wrap">{page}</div></main><MobileBottomNav admin={false} view={view} onNavigate={navigate} pendingRequestCount={pendingRequestCount} />{showNewReport && <NewReportModal user={session.user} onClose={() => setShowNewReport(false)} onSaved={reloadReports} />}<FeedbackCenter /></div>
+        : view === 'products' ? <ProductsPage /> : view === 'marketplace' ? <MarketplacePage /> : view === 'prospects' ? <ProspectsPage onSubscribe={() => navigate('subscription')} /> : view === 'subscription' ? <SubscriptionPage onOpenProspects={() => navigate('prospects')} /> : view === 'community' ? <CommunityPage onOpenChat={(agentId) => agentId === undefined ? navigate('messages') : openChatWithAgent(agentId)} onOpenAccessRequests={() => navigate('collaboration-requests')} focusPostId={notificationTarget?.postId} currentUserId={session.user.id} /> : view === 'messages' ? <CommunityChat currentUserId={session.user.id} initialConversationId={notificationTarget?.conversationId} initialAgentId={chatAgentTarget ?? undefined} />         : view === 'wallet' ? <WalletPage /> : view === 'commissions' ? <CollaborationCommissionsPage /> : view === 'account-settings' ? <AgentSettingsPage user={session.user} theme={theme} onToggleTheme={toggleTheme} /> : <ProfilePage user={session.user} onUserUpdate={(user) => { window.localStorage.setItem('innovcom-user', JSON.stringify(user)); setSession((current) => current ? { ...current, user } : current) }} />
+      return <AgentPresenceProvider userId={session.user.id} token={session.token}><div className={`app-shell agent-portal-shell theme-${theme} ${view === 'messages' ? 'messages-view' : ''} ${mobileNavOpen ? 'mobile-nav-open' : ''}`}><Sidebar view={view} onNavigate={navigate} mobileOpen={mobileNavOpen} onMobileClose={() => setMobileNavOpen(false)} user={session.user} pendingRequestCount={pendingRequestCount} /><button className="mobile-nav-backdrop" type="button" aria-label="Fermer le menu" onClick={() => setMobileNavOpen(false)} /><main className="main-content"><Topbar view={view} apiOnline={apiOnline} theme={theme} onToggleTheme={toggleTheme} user={session.user} onNavigate={navigate} onMobileMenu={() => setMobileNavOpen(true)} messageUnread={messageUnreadCount} onMessageUnreadChange={setMessageUnreadCount} /><div className="content-wrap">{page}</div></main><MobileBottomNav admin={false} view={view} onNavigate={navigate} pendingRequestCount={pendingRequestCount} />{showNewReport && <NewReportModal user={session.user} onClose={() => setShowNewReport(false)} onSaved={reloadReports} />}<FeedbackCenter /></div></AgentPresenceProvider>
 }
 
 export default function App() {
   const path = window.location.pathname
+  const legalPath = path.replace(/\/+$/, '') || '/'
+  if (legalPath === '/politique-de-confidentialite') return <LegalPage document="privacy" />
+  if (legalPath === '/conditions-generales-utilisation') return <LegalPage document="terms" />
   if (path === '/confirmation-client' || path.startsWith('/confirmation-client/')) {
-    const match = path.match(/^\/confirmation-client\/([A-Za-z0-9_-]{32})\/?$/)
-    return <ClientConfirmationPage confirmationToken={match?.[1] ?? null} />
+    return <ClientConfirmationPage confirmationToken={path.match(/^\/confirmation-client\/([A-Za-z0-9_-]{32})\/?$/)?.[1] ?? null} />
   }
-  return <AuthenticatedApp />
+  const app = <AuthenticatedApp />
+  return getPortalFromLocation() === 'agent' ? <I18nProvider>{app}</I18nProvider> : app
 }

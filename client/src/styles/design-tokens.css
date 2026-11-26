@@ -1,0 +1,241 @@
+:root {
+  color-scheme: light;
+
+  --ds-color-brand-primary: #7553e8;
+  --ds-color-brand-primary-hover: #6844d6;
+  --ds-color-brand-primary-foreground: #ffffff;
+  --ds-color-brand-secondary: #9b43b2;
+  --ds-color-brand-secondary-foreground: #ffffff;
+  --ds-color-brand-pink: #c05ce8;
+  --ds-color-brand-blue: #5368e8;
+  --ds-gradient-brand: linear-gradient(135deg, #9656e8 0%, #7057e8 52%, #5368e8 100%);
+  --ds-gradient-action: linear-gradient(160deg, #9f55b9 0%, #7c58c0 45%, #3d59cc 100%);
+  --ds-color-action-foreground: #ffffff;
+
+  --ds-color-neutral-50: #faf9fc;
+  --ds-color-neutral-100: #f2f0f7;
+  --ds-color-neutral-200: #e6e2ef;
+  --ds-color-neutral-300: #d0c9de;
+  --ds-color-neutral-400: #aea4bc;
+  --ds-color-neutral-500: #746a87;
+  --ds-color-neutral-600: #625a73;
+  --ds-color-neutral-700: #4d455d;
+  --ds-color-neutral-800: #342e43;
+  --ds-color-neutral-900: #211b2e;
+
+  --ds-color-canvas: var(--ds-color-neutral-50);
+  --ds-color-surface: #ffffff;
+  --ds-color-surface-muted: var(--ds-color-neutral-100);
+  --ds-color-surface-elevated: #ffffff;
+  --ds-color-text-primary: var(--ds-color-neutral-900);
+  --ds-color-text-secondary: var(--ds-color-neutral-600);
+  --ds-color-text-placeholder: var(--ds-color-neutral-600);
+  --ds-color-text-inverse: #ffffff;
+  --ds-border-control: #9389a6;
+  --ds-border-subtle: var(--ds-color-neutral-200);
+  --ds-border-width: 1px;
+  --ds-border-width-emphasis: 2px;
+  --ds-focus-ring-width: 3px;
+  --ds-focus-ring-offset: 2px;
+  --ds-size-control: 44px;
+  --ds-size-target: 44px;
+  --ds-size-checkbox: 20px;
+  --ds-size-spinner: 20px;
+  --ds-control-padding-x: 16px;
+  --ds-opacity-disabled: 0.55;
+
+  --ds-color-success: #176b45;
+  --ds-color-success-soft: #eaf7ef;
+  --ds-color-success-foreground: #176b45;
+  --ds-color-error: #ad263b;
+  --ds-color-error-soft: #fcebed;
+  --ds-color-error-foreground: #ad263b;
+  --ds-color-warning: #704600;
+  --ds-color-warning-soft: #fff5df;
+  --ds-color-warning-foreground: #704600;
+  --ds-color-info: #244c9c;
+  --ds-color-info-soft: #eaf1ff;
+  --ds-color-info-foreground: #244c9c;
+
+  --ds-font-display: "Archivo", sans-serif;
+  --ds-font-body: "Poppins", sans-serif;
+  --ds-font-script: "Allura", cursive;
+  --ds-font-size-micro: 12px;
+  --ds-font-size-sm: 14px;
+  --ds-font-size-body: 16px;
+  --ds-font-size-lg: 18px;
+  --ds-font-size-xl: 20px;
+  --ds-font-size-2xl: 24px;
+  --ds-font-size-3xl: 32px;
+  --ds-font-size-4xl: 40px;
+  --ds-font-size-5xl: 48px;
+  --ds-font-size-h1: clamp(40px, calc(32px + 2.5vw), 64px);
+  --ds-font-size-h2: clamp(24px, calc(21.6px + 0.5vw), 30px);
+  --ds-font-size-h3: clamp(18px, calc(17.28px + 0.25vw), 22px);
+  --ds-font-weight-regular: 400;
+  --ds-font-weight-medium: 500;
+  --ds-font-weight-semibold: 600;
+  --ds-font-weight-bold: 700;
+  --ds-font-weight-display: 800;
+  --ds-font-weight-brand: 900;
+  --ds-line-height-body: 1.5;
+  --ds-line-height-compact: 1.35;
+  --ds-line-height-heading: 1.15;
+
+  --ds-space-0: 0;
+  --ds-space-1: 4px;
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-space-5: 20px;
+  --ds-space-6: 24px;
+  --ds-space-8: 32px;
+  --ds-space-10: 40px;
+  --ds-space-12: 48px;
+  --ds-space-16: 64px;
+
+  --ds-radius-sm: 4px;
+  --ds-radius-md: 8px;
+  --ds-radius-control: 12px;
+  --ds-radius-card: 16px;
+  --ds-radius-modal: 24px;
+  --ds-radius-pill: 9999px;
+
+  --ds-shadow-1: 0 2px 8px rgba(33, 27, 46, 0.06);
+  --ds-shadow-2: 0 8px 24px rgba(33, 27, 46, 0.1);
+  --ds-shadow-3: 0 18px 48px rgba(33, 27, 46, 0.16);
+  --ds-shadow-action: 0 8px 20px rgba(91, 67, 190, 0.22);
+
+  --ds-z-base: 0;
+  --ds-z-sticky: 20;
+  --ds-z-dropdown: 100;
+  --ds-z-backdrop: 300;
+  --ds-z-modal: 400;
+  --ds-z-toast: 500;
+  --ds-z-tooltip: 600;
+
+  --ds-motion-fast: 160ms;
+  --ds-motion-standard: 220ms;
+  --ds-motion-slow: 300ms;
+  --ds-motion-spinner: 700ms;
+  --ds-motion-reduced: 1ms;
+  --ds-motion-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  --color-primary-pink: var(--ds-color-brand-pink);
+  --color-primary-violet: var(--ds-color-brand-primary);
+  --color-primary-blue: var(--ds-color-brand-blue);
+  --gradient-brand: var(--ds-gradient-brand);
+  --color-text-dark: var(--ds-color-text-primary);
+  --color-text-muted: var(--ds-color-text-secondary);
+  --color-bg: var(--ds-color-surface);
+  --color-bg-soft: var(--ds-color-canvas);
+  --color-border: var(--ds-border-subtle);
+  --color-success: var(--ds-color-success);
+  --color-success-soft: var(--ds-color-success-soft);
+  --color-error: var(--ds-color-error);
+  --color-error-soft: var(--ds-color-error-soft);
+  --color-warning: var(--ds-color-warning);
+  --color-warning-soft: var(--ds-color-warning-soft);
+  --color-info: var(--ds-color-info);
+  --color-info-soft: var(--ds-color-info-soft);
+
+  --font-display: var(--ds-font-display);
+  --font-body: var(--ds-font-body);
+  --font-script: var(--ds-font-script);
+  --text-body: var(--ds-font-size-body);
+  --text-h1: var(--ds-font-size-h1);
+  --text-h2: var(--ds-font-size-h2);
+  --text-h3: var(--ds-font-size-h3);
+  --text-small: var(--ds-font-size-sm);
+  --text-caption: var(--ds-font-size-micro);
+  --leading-body: var(--ds-line-height-body);
+
+  --space-1: var(--ds-space-1);
+  --space-2: var(--ds-space-2);
+  --space-3: var(--ds-space-3);
+  --space-4: var(--ds-space-4);
+  --space-5: var(--ds-space-5);
+  --space-6: var(--ds-space-6);
+  --space-8: var(--ds-space-8);
+  --space-10: var(--ds-space-10);
+  --space-12: var(--ds-space-12);
+  --space-16: var(--ds-space-16);
+
+  --radius-sm: var(--ds-radius-sm);
+  --radius-md: var(--ds-radius-control);
+  --radius-lg: var(--ds-radius-card);
+  --radius-12: var(--ds-radius-control);
+  --radius-16: var(--ds-radius-card);
+  --radius-24: var(--ds-radius-modal);
+  --radius-full: var(--ds-radius-pill);
+
+  --shadow-soft: var(--ds-shadow-1);
+  --shadow-card: var(--ds-shadow-2);
+  --shadow-button: var(--ds-shadow-action);
+}
+
+.app-shell.theme-dark,
+.theme-dark .auth-shell,
+.auth-shell.theme-dark,
+.startup-loading-dark {
+  color-scheme: dark;
+
+  --ds-color-brand-primary: #b8a7ff;
+  --ds-color-brand-primary-hover: #c8bbff;
+  --ds-color-brand-primary-foreground: #211b2e;
+  --ds-color-brand-secondary: #e0a2ef;
+  --ds-color-brand-secondary-foreground: #211b2e;
+
+  --ds-color-canvas: #15121d;
+  --ds-color-surface: #211b2e;
+  --ds-color-surface-muted: #2c253a;
+  --ds-color-surface-elevated: #342e43;
+  --ds-color-text-primary: #f7f4fc;
+  --ds-color-text-secondary: #c7bed7;
+  --ds-color-text-placeholder: #c7bed7;
+  --ds-color-text-inverse: #211b2e;
+  --ds-border-control: #766c85;
+  --ds-border-subtle: #3a3448;
+
+  --ds-color-success: #72d9a5;
+  --ds-color-success-soft: #1f3a2d;
+  --ds-color-success-foreground: #72d9a5;
+  --ds-color-error: #ff98a3;
+  --ds-color-error-soft: #45232d;
+  --ds-color-error-foreground: #ff98a3;
+  --ds-color-warning: #ffd37a;
+  --ds-color-warning-soft: #42351f;
+  --ds-color-warning-foreground: #ffd37a;
+  --ds-color-info: #9abeff;
+  --ds-color-info-soft: #202f4e;
+  --ds-color-info-foreground: #9abeff;
+
+  --ds-shadow-1: 0 2px 8px rgba(0, 0, 0, 0.18);
+  --ds-shadow-2: 0 8px 24px rgba(0, 0, 0, 0.24);
+  --ds-shadow-3: 0 18px 48px rgba(0, 0, 0, 0.36);
+
+  --color-primary-violet: var(--ds-color-brand-primary);
+  --color-text-dark: var(--ds-color-text-primary);
+  --color-text-muted: var(--ds-color-text-secondary);
+  --color-bg: var(--ds-color-surface);
+  --color-bg-soft: var(--ds-color-canvas);
+  --color-border: var(--ds-border-subtle);
+  --color-success: var(--ds-color-success);
+  --color-success-soft: var(--ds-color-success-soft);
+  --color-error: var(--ds-color-error);
+  --color-error-soft: var(--ds-color-error-soft);
+  --color-warning: var(--ds-color-warning);
+  --color-warning-soft: var(--ds-color-warning-soft);
+  --color-info: var(--ds-color-info);
+  --color-info-soft: var(--ds-color-info-soft);
+}
+
+@theme inline {
+  --color-brand-pink: var(--ds-color-brand-pink);
+  --color-brand-violet: var(--ds-color-brand-primary);
+  --color-brand-blue: var(--ds-color-brand-blue);
+  --color-brand-dark: var(--ds-color-text-primary);
+  --color-brand-soft: var(--ds-color-canvas);
+  --font-display: var(--ds-font-display);
+  --font-body: var(--ds-font-body);
+}
