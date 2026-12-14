@@ -3,7 +3,7 @@ import type { View } from '../../types/report'
 import { notify } from '../../utils/toast'
 import { confirmAction } from '../../utils/confirmation'
 import api, { type SessionUser } from '../../api/client'
-import { BadgeCheck, BarChart3, ChevronRight, ClipboardList, Grid2X2, MessagesSquare, WalletCards, UserRound, LogOut, X, MapPinned, BriefcaseBusiness, Settings, ShoppingBag, ShoppingCart } from 'lucide-react'
+import { BadgeCheck, BarChart3, ChevronRight, ClipboardList, Grid2X2, Inbox, MessagesSquare, WalletCards, UserRound, LogOut, X, MapPinned, BriefcaseBusiness, Settings, ShoppingBag, Zap, ContactRound, Search } from 'lucide-react'
 import { useI18n } from '../../i18n'
 import { SubscriberBadge } from '../ui/SubscriberBadge'
 
@@ -11,19 +11,20 @@ const navItems: { id: View; label: string; icon: typeof BarChart3 }[] = [
   { id: 'community', label: 'Communauté', icon: MessagesSquare },
   { id: 'dashboard', label: 'Vue d’ensemble', icon: BarChart3 },
   { id: 'collaboration-home', label: 'Mes prospects', icon: MapPinned },
-  { id: 'collaboration-closer-prospects', label: 'Prospects disponibles', icon: MapPinned },
+  { id: 'collaboration-closer-prospects', label: 'Prospects disponibles', icon: Search },
   { id: 'collaboration-closer-accesses', label: 'Mes accès', icon: BriefcaseBusiness },
+  { id: 'collaboration-requests', label: 'Demandes d’accès', icon: Inbox },
   { id: 'reports', label: 'Mes rapports', icon: ClipboardList },
   { id: 'products', label: 'Catalogue produits', icon: Grid2X2 },
-  { id: 'quick-sales', label: 'Ventes rapides', icon: ShoppingCart },
+  { id: 'quick-sales', label: 'Ventes rapides', icon: Zap },
   { id: 'marketplace', label: 'Marketplace', icon: ShoppingBag },
-  { id: 'prospects', label: 'Contacts prospects', icon: MapPinned },
+  { id: 'prospects', label: 'Contacts prospects', icon: ContactRound },
   { id: 'subscription', label: 'Badge abonné', icon: BadgeCheck },
   { id: 'messages', label: 'Messages privés', icon: MessagesSquare },
   { id: 'commissions', label: 'Mes commissions', icon: WalletCards },
 ]
 const desktopShortcutItems = new Set<View>(['collaboration-home', 'reports', 'products', 'messages'])
-const mobileShortcutItems = new Set<View>(['collaboration-home', 'collaboration-closer-accesses', 'reports', 'commissions', 'community', 'messages'])
+const mobileShortcutItems = new Set<View>(['community', 'collaboration-requests', 'quick-sales', 'products'])
 
 export default function Sidebar({ view, onNavigate, mobileOpen, onMobileClose, user }: { view: View; onNavigate: (view: View) => void; mobileOpen: boolean; onMobileClose: () => void; user: SessionUser }) {
   const { t } = useI18n()
@@ -85,7 +86,7 @@ export default function Sidebar({ view, onNavigate, mobileOpen, onMobileClose, u
         })}
         <span className="nav-caption second">{t('MON ESPACE')}</span>
         <button className={`nav-item${view === 'wallet' ? ' active' : ''}`} aria-current={view === 'wallet' ? 'page' : undefined} onClick={() => onNavigate('wallet')}><WalletCards size={19} strokeWidth={1.7} />{t('Portefeuille')}</button>
-        <button className={`nav-item${view === 'profile' ? ' active' : ''} nav-item-mobile-shortcut`} aria-current={view === 'profile' ? 'page' : undefined} onClick={() => onNavigate('profile')}><UserRound size={19} strokeWidth={1.7} />{t('Mon profil')}</button>
+        <button className={`nav-item${view === 'profile' ? ' active' : ''}`} aria-current={view === 'profile' ? 'page' : undefined} onClick={() => onNavigate('profile')}><UserRound size={19} strokeWidth={1.7} />{t('Mon profil')}</button>
         <button className={`nav-item${view === 'account-settings' ? ' active' : ''}`} aria-current={view === 'account-settings' ? 'page' : undefined} onClick={() => onNavigate('account-settings')}><Settings size={19} strokeWidth={1.7} />{t('Paramètres du compte')}</button>
       </nav>
       <div className="sidebar-bottom">

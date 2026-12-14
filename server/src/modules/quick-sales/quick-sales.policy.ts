@@ -7,6 +7,23 @@ export type QuickSaleOffer = {
   fullCycleCommissionAmount: bigint | null
 }
 
+export const MAX_QUICK_SALE_COMMISSION_AMOUNT = 9_223_372_036_854_775_807n
+
+export function isQuickSaleQuantityAllowed(quantity: number, minimum: number): boolean {
+  return Number.isSafeInteger(quantity)
+    && Number.isSafeInteger(minimum)
+    && minimum >= 1
+    && minimum <= 99
+    && quantity >= minimum
+    && quantity <= 99
+}
+
+export function calculateQuickSaleCommissionAmount(unitCommissionAmount: bigint, quantity: number): bigint | null {
+  if (unitCommissionAmount <= 0n || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 99) return null
+  const total = unitCommissionAmount * BigInt(quantity)
+  return total <= MAX_QUICK_SALE_COMMISSION_AMOUNT ? total : null
+}
+
 export function isQuickSaleOffer(offer: QuickSaleOffer): boolean {
   return (offer.salesProcess === 'QUICK' || offer.salesProcess === 'BOTH')
     && offer.priceMode === 'FIXED'
@@ -39,5 +56,6 @@ export function canCreditQuickSaleCommission(input: {
     && input.paymentReference.trim().length >= 3
     && input.paymentMethod !== null
     && input.commissionAmount > 0n
+    && input.commissionAmount <= MAX_QUICK_SALE_COMMISSION_AMOUNT
     && !input.alreadyCredited
 }

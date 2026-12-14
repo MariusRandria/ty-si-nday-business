@@ -1,4 +1,4 @@
-import type { Language } from '../i18n'
+import { getIntlLocale, type Language } from './locale'
 
 export type CollaborationStatus =
   | 'DECLARED'
@@ -59,13 +59,13 @@ export function formatAr(amount: string | number | bigint, language: Language = 
       : Number(amount)
     : amount
   if (typeof parsed === 'number' && !Number.isFinite(parsed)) throw new Error('Montant invalide.')
-  return `${new Intl.NumberFormat(language === 'en' ? 'en-US' : 'fr-FR').format(parsed).replace(/[\u00a0\u202f]/g, ' ')} Ar`
+  return `${new Intl.NumberFormat(getIntlLocale(language)).format(parsed).replace(/[\u00a0\u202f]/g, ' ')} Ar`
 }
 
 export function formatAntananarivoDate(value: string | Date, language: Language = 'fr'): string {
   const date = value instanceof Date ? value : new Date(value)
-  if (Number.isNaN(date.getTime())) return language === 'en' ? 'Date unavailable' : 'Date indisponible'
-  return new Intl.DateTimeFormat(language === 'en' ? 'en-US' : 'fr-FR', {
+  if (Number.isNaN(date.getTime())) return language === 'en' ? 'Date unavailable' : language === 'de' ? 'Datum nicht verfügbar' : 'Date indisponible'
+  return new Intl.DateTimeFormat(getIntlLocale(language), {
     timeZone: 'Indian/Antananarivo',
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -74,18 +74,23 @@ export function formatAntananarivoDate(value: string | Date, language: Language 
 
 export function formatCountdown(expiresAt: string | Date, now = Date.now(), language: Language = 'fr'): string {
   const expiration = expiresAt instanceof Date ? expiresAt.getTime() : new Date(expiresAt).getTime()
-  if (Number.isNaN(expiration)) return language === 'en' ? 'Unknown deadline' : 'Échéance inconnue'
+  if (Number.isNaN(expiration)) return language === 'en' ? 'Unknown deadline' : language === 'de' ? 'Frist unbekannt' : 'Échéance inconnue'
   const remainingMinutes = Math.ceil((expiration - now) / 60_000)
-  if (remainingMinutes <= 0) return language === 'en' ? 'Expired' : 'Expirée'
+  if (remainingMinutes <= 0) return language === 'en' ? 'Expired' : language === 'de' ? 'Abgelaufen' : 'Expirée'
   if (remainingMinutes < 60) {
     return language === 'en'
       ? `Expires in ${remainingMinutes} min`
-      : remainingMinutes === 1 ? 'Expire dans 1 min' : `Expire dans ${remainingMinutes} min`
+      : language === 'de'
+        ? `Läuft in ${remainingMinutes} Min. ab`
+        : remainingMinutes === 1 ? 'Expire dans 1 min' : `Expire dans ${remainingMinutes} min`
   }
   const hours = Math.floor(remainingMinutes / 60)
   const minutes = remainingMinutes % 60
   if (language === 'en') return minutes === 0
     ? `Expires in ${hours} hr`
     : `Expires in ${hours} hr ${minutes} min`
+  if (language === 'de') return minutes === 0
+    ? `Läuft in ${hours} Std. ab`
+    : `Läuft in ${hours} Std. ${minutes} Min. ab`
   return minutes === 0 ? `Expire dans ${hours} h` : `Expire dans ${hours} h ${minutes} min`
 }

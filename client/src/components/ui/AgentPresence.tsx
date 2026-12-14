@@ -33,14 +33,14 @@ export function AgentPresenceStatus({ userId, lastActiveAt }: { userId: number; 
     return <span className="agent-presence-status"><i aria-hidden="true" />{t('Dernière activité inconnue')}</span>
   }
   if (elapsed < 60_000) {
-    return <span className="agent-presence-status"><i aria-hidden="true" />{language === 'en' ? 'Active just now' : 'Actif à l’instant'}</span>
+    return <span className="agent-presence-status"><i aria-hidden="true" />{language === 'en' ? 'Active just now' : language === 'de' ? 'Gerade aktiv' : 'Actif à l’instant'}</span>
   }
 
   const minutes = Math.floor(elapsed / 60_000)
   const value = minutes < 60
-    ? `${minutes} min`
+    ? `${minutes} ${language === 'de' ? 'Min.' : 'min'}`
     : minutes < 1440
-      ? `${Math.floor(minutes / 60)} h`
-      : `${Math.floor(minutes / 1440)} d`
-  return <span className="agent-presence-status"><i aria-hidden="true" />{language === 'en' ? `Active ${value} ago` : `Actif il y a ${value}`}</span>
+      ? `${Math.floor(minutes / 60)} ${language === 'de' ? 'Std.' : 'h'}`
+      : `${Math.floor(minutes / 1440)} ${language === 'de' ? 'T.' : 'd'}`
+  return <span className="agent-presence-status"><i aria-hidden="true" />{language === 'en' ? `Active ${value} ago` : language === 'de' ? `Zuletzt aktiv vor ${value}` : `Actif il y a ${value}`}</span>
 }

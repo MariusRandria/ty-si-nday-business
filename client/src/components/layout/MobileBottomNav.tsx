@@ -1,14 +1,12 @@
 import {
   BarChart3,
   ClipboardCheck,
-  ClipboardList,
-  BriefcaseBusiness,
+  Grid2X2,
   LayoutDashboard,
   Inbox,
-  MapPinned,
   UsersRound,
   WalletCards,
-  ShoppingCart,
+  Zap,
 } from 'lucide-react'
 import type { View } from '../../types/report'
 import { useI18n } from '../../i18n'
@@ -23,19 +21,16 @@ type MobileBottomNavProps = {
 
 const agentItems: { id: View; label: string; icon: typeof BarChart3 }[] = [
   { id: 'community', label: 'Communauté', icon: UsersRound },
-  { id: 'collaboration-home', label: 'Prospects', icon: MapPinned },
-  { id: 'collaboration-closer-accesses', label: 'Mes accès', icon: BriefcaseBusiness },
-  { id: 'collaboration-requests', label: 'Demandes', icon: Inbox },
-  { id: 'reports', label: 'Rapports', icon: ClipboardList },
-  { id: 'quick-sales', label: 'Ventes rapides', icon: ShoppingCart },
-  { id: 'commissions', label: 'Commissions', icon: WalletCards },
+  { id: 'collaboration-requests', label: 'Demandes d’accès', icon: Inbox },
+  { id: 'quick-sales', label: 'Ventes rapides', icon: Zap },
+  { id: 'products', label: 'Catalogue', icon: Grid2X2 },
 ]
 
 const adminItems: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'admin-dashboard', label: 'Accueil', icon: LayoutDashboard },
   { id: 'admin-applications', label: 'Inscriptions', icon: UsersRound },
   { id: 'admin-reports', label: 'Rapports', icon: ClipboardCheck },
-  { id: 'admin-quick-sales', label: 'Ventes rapides', icon: ShoppingCart },
+  { id: 'admin-quick-sales', label: 'Ventes rapides', icon: Zap },
   { id: 'admin-withdrawals', label: 'Retraits', icon: WalletCards },
 ]
 

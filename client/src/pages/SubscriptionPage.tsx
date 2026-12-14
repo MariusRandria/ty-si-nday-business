@@ -4,10 +4,11 @@ import api, { type SubscriptionOverview } from '../api/client'
 import { LoadingState } from '../components/ui/LoadingState'
 import { notify } from '../utils/toast'
 import { useI18n } from '../i18n'
+import { getIntlLocale, type Language } from '../utils/locale'
 import './SubscriptionPage.css'
 
-function dateLabel(value: string | null | undefined, language: 'fr' | 'en') {
-  return value ? new Date(value).toLocaleDateString(language === 'en' ? 'en-US' : 'fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'
+function dateLabel(value: string | null | undefined, language: Language) {
+  return value ? new Date(value).toLocaleDateString(getIntlLocale(language), { day: 'numeric', month: 'long', year: 'numeric' }) : '—'
 }
 
 export default function SubscriptionPage({ onOpenProspects }: { onOpenProspects: () => void }) {
@@ -90,7 +91,7 @@ export default function SubscriptionPage({ onOpenProspects }: { onOpenProspects:
       <button className="primary-button" type="button" onClick={onOpenProspects}>{t('Voir les prospects')} <ExternalLink size={16} /></button>
     </section>}
 
-    {pending && <section className="panel badge-pending-panel" role="status"><Clock3 size={21} /><div><strong>{t('Demande en cours de vérification')}</strong><p>{t('Votre paiement de')} {latest.amount.toLocaleString(language === 'en' ? 'en-US' : 'fr-FR')} Ar ({t('référence')} {latest.transactionRef}) {t('a été transmis. L’accès sera activé après confirmation par l’administration.')}</p></div></section>}
+    {pending && <section className="panel badge-pending-panel" role="status"><Clock3 size={21} /><div><strong>{t('Demande en cours de vérification')}</strong><p>{t('Votre paiement de')} {latest.amount.toLocaleString(getIntlLocale(language))} Ar ({t('référence')} {latest.transactionRef}) {t('a été transmis. L’accès sera activé après confirmation par l’administration.')}</p></div></section>}
 
     {latest?.status === 'REJECTED' && <section className="panel badge-rejected-panel" role="alert"><strong>{t('La demande précédente n’a pas été validée.')}</strong><p>{latest.rejectionReason || t('Veuillez vérifier le paiement et transmettre une nouvelle demande.')}</p></section>}
 
@@ -105,7 +106,7 @@ export default function SubscriptionPage({ onOpenProspects }: { onOpenProspects:
           <div className="badge-benefit-item"><span><Building2 size={17} aria-hidden="true" /></span><div><strong>{t('Un échange mieux préparé')}</strong><small>{t('Découvrez les informations disponibles sur l’entreprise avant de la contacter.')}</small></div></div>
           <div className="badge-benefit-item"><span><MapPin size={17} aria-hidden="true" /></span><div><strong>{t('Des visites plus faciles à organiser')}</strong><small>{t('Repérez l’emplacement de l’entreprise et préparez votre déplacement.')}</small></div></div>
         </div>
-        <div className="badge-subscription-price">{config?.configured ? config.price.toLocaleString(language === 'en' ? 'en-US' : 'fr-FR') : t('À définir')} <small>{config?.configured ? 'Ar' : ''}</small></div>
+        <div className="badge-subscription-price">{config?.configured ? config.price.toLocaleString(getIntlLocale(language)) : t('À définir')} <small>{config?.configured ? 'Ar' : ''}</small></div>
         <p className="badge-duration">{t('Durée')} : {config?.configured ? t(config.durationDays > 1 ? '{days} jours' : '{days} jour').replace('{days}', String(config.durationDays)) : t('en attente de configuration')}</p>
         <p className="badge-renewal-note"><ShieldCheck size={15} aria-hidden="true" /> {t('Pas de renouvellement automatique : vous choisissez quand prolonger votre accès.')}</p>
       </article>
@@ -117,7 +118,7 @@ export default function SubscriptionPage({ onOpenProspects }: { onOpenProspects:
           ? <p className="badge-config-notice">{t('Le tarif et les coordonnées de paiement ne sont pas encore configurés. L’administration pourra activer les demandes depuis les paramètres.')}</p>
           : <>
             <p className="badge-payment-intro">{t('Payez au numéro indiqué, puis envoyez la référence de transaction et le reçu. Après vérification par l’administration, vous pourrez consulter les contacts pendant la durée affichée.')}</p>
-            <div className="badge-payment-destination"><span>{config.paymentOperator}</span><strong>{config.paymentNumber}</strong><small>{t('Au nom de')} {config.paymentName}</small><b>{config.price.toLocaleString(language === 'en' ? 'en-US' : 'fr-FR')} Ar · {t(config.durationDays > 1 ? '{days} jours' : '{days} jour').replace('{days}', String(config.durationDays))}</b></div>
+            <div className="badge-payment-destination"><span>{config.paymentOperator}</span><strong>{config.paymentNumber}</strong><small>{t('Au nom de')} {config.paymentName}</small><b>{config.price.toLocaleString(getIntlLocale(language))} Ar · {t(config.durationDays > 1 ? '{days} jours' : '{days} jour').replace('{days}', String(config.durationDays))}</b></div>
             {!pending && <form className="badge-payment-form" onSubmit={(event) => void submit(event)}>
               <label>{t('Référence de transaction')}<input required minLength={4} maxLength={150} value={reference} onChange={(event) => setReference(event.target.value)} placeholder={t('Ex. numéro de transaction')} /></label>
               <label className="badge-proof-field">{t('Reçu ou capture du paiement')} <small>{t('PDF, JPEG, PNG ou WebP · 5 Mo maximum')}</small>

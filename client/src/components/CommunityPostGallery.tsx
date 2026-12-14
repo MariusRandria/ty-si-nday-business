@@ -22,7 +22,9 @@ export function CommunityPostGallery({ media, imageUrl, title }: {
   const activeUrl = imageUrls[index]
   const labels = language === 'en'
     ? { previous: 'Previous slide', next: 'Next slide', slide: 'Slide', of: 'of', choose: 'Show slide' }
-    : { previous: 'Diapositive précédente', next: 'Diapositive suivante', slide: 'Diapositive', of: 'sur', choose: 'Afficher la diapositive' }
+    : language === 'de'
+      ? { previous: 'Vorherige Folie', next: 'Nächste Folie', slide: 'Folie', of: 'von', choose: 'Folie anzeigen' }
+      : { previous: 'Diapositive précédente', next: 'Diapositive suivante', slide: 'Diapositive', of: 'sur', choose: 'Afficher la diapositive' }
 
   return <figure className={`community-post-gallery${imageUrls.length > 1 ? ' has-slides' : ''}`}>
     <div className="community-post-gallery-stage">
@@ -45,7 +47,7 @@ export function CommunityPostGallery({ media, imageUrl, title }: {
         <span className="community-post-gallery-counter" aria-live="polite">{labels.slide} {index + 1} {labels.of} {imageUrls.length}</span>
       </>}
     </div>
-    {imageUrls.length > 1 && <div className="community-post-gallery-dots" role="group" aria-label={language === 'en' ? 'Choose a slide' : 'Choisir une diapositive'}>
+    {imageUrls.length > 1 && <div className="community-post-gallery-dots" role="group" aria-label={language === 'en' ? 'Choose a slide' : language === 'de' ? 'Folie auswählen' : 'Choisir une diapositive'}>
       {imageUrls.map((_, dotIndex) => <button
         type="button"
         key={dotIndex}

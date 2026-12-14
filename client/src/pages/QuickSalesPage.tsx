@@ -38,9 +38,15 @@ function formatAr(amount: string) {
   return `${BigInt(amount).toLocaleString('fr-FR')} Ar`
 }
 
+function normalizeHistorySearch(value: string) {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr-FR').replace(/\s+/g, ' ').trim()
+}
+
 export default function QuickSalesPage() {
   const { t } = useI18n()
   const [sales, setSales] = useState<QuickSale[]>([])
+  const [historyQuery, setHistoryQuery] = useState('')
+  const [historyStatus, setHistoryStatus] = useState<QuickSale['status'] | 'ALL'>('ALL')
   const [selectedProduct, setSelectedProduct] = useState<QuickSaleProductOption | null>(null)
   const [productSearch, setProductSearch] = useState('')
   const [productResults, setProductResults] = useState<QuickSaleProductOption[]>([])
@@ -116,6 +122,57 @@ export default function QuickSalesPage() {
   }, [createOpen, productPickerOpen, productSearch, selectedProduct, t])
 
   const pendingCount = useMemo(() => sales.filter((sale) => sale.status === 'NEW' || sale.status === 'CONTACTED' || sale.status === 'IN_PROGRESS').length, [sales])
+  const filteredSales = useMemo(() => {
+    const query = normalizeHistorySearch(historyQuery)
+    const queryDigits = historyQuery.replace(/\D/g, '')
+    return sales.filter((sale) => {
+      if (historyStatus !== 'ALL' && sale.status !== historyStatus) return false
+      if (!query) return true
+
+      const createdAt = Date.parse(sale.createdAt)
+      const createdDate = Number.isNaN(createdAt) ? null : new Date(createdAt)
+      const searchableValues = [
+        `#${sale.id}`,
+        sale.id.toString(),
+        sale.productTitle,
+        sale.customerName,
+        sale.customerPhone,
+        sale.customerEmail ?? '',
+        sale.customerCity,
+        sale.deliveryAddress ?? '',
+        sale.agentNote ?? '',
+        t(statusLabels[sale.status]),
+        sale.totalAmount,
+        sale.unitPrice,
+        sale.commissionAmount,
+        sale.quantity.toString(),
+        ...(createdDate ? [createdDate.toLocaleDateString('fr-FR'), createdDate.toISOString().slice(0, 10)] : []),
+        sale.paymentReference ?? '',
+      ]
+      const matchesText = searchableValues.some((value) => normalizeHistorySearch(value).includes(query))
+      const matchesPhone = queryDigits.length >= 3 && sale.customerPhone.replace(/\D/g, '').includes(queryDigits)
+      const matchesAmounts = queryDigits.length > 0 && [
+        sale.totalAmount,
+        sale.unitPrice,
+        sale.commissionAmount,
+      ].some((amount) => amount.replace(/\D/g, '').includes(queryDigits))
+      return matchesText || matchesPhone || matchesAmounts
+    })
+  }, [historyQuery, historyStatus, sales, t])
+  const hasHistoryFilters = historyQuery.trim().length > 0 || historyStatus !== 'ALL'
+
+  function clearHistoryFilters() {
+    setHistoryQuery('')
+    setHistoryStatus('ALL')
+  }
+
+  const requestedQuantity = Number(form.quantity)
+  const estimatedCommission = selectedProduct
+    && Number.isSafeInteger(requestedQuantity)
+    && requestedQuantity >= selectedProduct.quickSaleMinQuantity
+    && requestedQuantity <= 99
+    ? BigInt(selectedProduct.fullCycleCommissionAmount) * BigInt(requestedQuantity)
+    : null
 
   function openForm() {
     setError('')
@@ -133,6 +190,7 @@ export default function QuickSalesPage() {
 
   function chooseProduct(product: QuickSaleProductOption) {
     setSelectedProduct(product)
+    setForm((current) => ({ ...current, quantity: String(product.quickSaleMinQuantity) }))
     setProductSearch('')
     setProductResults([])
     setProductCursor(null)
@@ -169,6 +227,11 @@ export default function QuickSalesPage() {
       window.requestAnimationFrame(() => document.getElementById('quick-sale-product-search')?.focus())
       return
     }
+    const quantity = Number(form.quantity)
+    if (!Number.isSafeInteger(quantity) || quantity < selectedProduct.quickSaleMinQuantity || quantity > 99) {
+      setError(`${t('La quantité minimale pour cette offre est de')} ${selectedProduct.quickSaleMinQuantity}.`)
+      return
+    }
     setSaving(true)
     setError('')
     const input: CreateQuickSaleInput = {
@@ -177,7 +240,7 @@ export default function QuickSalesPage() {
       customerName: form.customerName.trim(),
       customerPhone: form.customerPhone.trim(),
       customerCity: form.customerCity.trim(),
-      quantity: Number(form.quantity),
+      quantity,
       ...(form.customerEmail.trim() ? { customerEmail: form.customerEmail.trim() } : {}),
       ...(form.deliveryAddress.trim() ? { deliveryAddress: form.deliveryAddress.trim() } : {}),
       ...(form.agentNote.trim() ? { agentNote: form.agentNote.trim() } : {}),
@@ -189,6 +252,7 @@ export default function QuickSalesPage() {
       setRequestToken('')
       setForm({ ...blankForm })
       setSelectedProduct(null)
+      clearHistoryFilters()
       notify(t('Vente enregistrée. L’administration prend le relais.'), 'success')
     } catch (caught) {
       const message = caught instanceof Error ? t(caught.message) : t('Impossible d’enregistrer la vente.')
@@ -216,19 +280,44 @@ export default function QuickSalesPage() {
         <div className="panel-heading"><div><span className="section-kicker">{t('MES COMMANDES')}</span><h2>{t('Suivi de mes ventes')}</h2></div><button type="button" className="outline-button" disabled={loading} onClick={() => { setLoading(true); void loadPage().catch((caught) => setError(caught instanceof Error ? caught.message : t('Actualisation impossible.'))).finally(() => setLoading(false)) }}><RefreshCw size={15} />{t('Actualiser')}</button></div>
         {loading ? <div className="quick-sales-empty">{t('Chargement des ventes…')}</div> : sales.length === 0 ? (
           <div className="quick-sales-empty"><span><ShoppingBag size={24} /></span><strong>{t('Aucune vente rapide pour le moment')}</strong><p>{t('Enregistrez la première commande; elle apparaîtra ici pour son suivi.')}</p></div>
-        ) : <div className="quick-sales-cards">{sales.map((sale) => (
-          <article className="quick-sale-card" key={sale.id}>
-            <header><div><span className="quick-sale-reference">#{sale.id}</span><span className={`quick-sale-status status-${sale.status.toLowerCase()}`}>{t(statusLabels[sale.status])}</span></div><time dateTime={sale.createdAt}>{new Date(sale.createdAt).toLocaleDateString('fr-FR')}</time></header>
-            <div className="quick-sale-card-main"><div><strong>{sale.productTitle}</strong><span>{sale.customerName} · {sale.customerPhone}</span><small>{sale.customerCity}{sale.quantity > 1 ? ` · ${sale.quantity} ${t('unités')}` : ''}</small></div><strong>{formatAr(sale.totalAmount)}</strong></div>
-            <div className="quick-sale-progress" aria-label={`${t('Statut')}: ${t(statusLabels[sale.status])}`}>
-              {(['NEW', 'CONTACTED', 'IN_PROGRESS', 'COMPLETED'] as const).map((step, index) => {
-                const currentIndex = sale.status === 'CANCELLED' ? -1 : ['NEW', 'CONTACTED', 'IN_PROGRESS', 'COMPLETED'].indexOf(sale.status)
-                return <span key={step} className={index <= currentIndex ? 'is-complete' : ''} />
-              })}
-            </div>
-            <footer><span>{sale.commissionCredited ? <><BadgeCheck size={15} />{t('Commission créditée')}</> : <><ShieldCheck size={15} />{t('Commission après livraison et paiement confirmés')}</>}</span><strong>{formatAr(sale.commissionAmount)}</strong></footer>
-          </article>
-        ))}</div>}
+        ) : <>
+          <div className="quick-sales-history-filters">
+            <label className="quick-sales-history-search">
+              <Search size={16} aria-hidden="true" />
+              <input
+                type="search"
+                value={historyQuery}
+                onChange={(event) => setHistoryQuery(event.target.value)}
+                aria-label={t('Rechercher dans l’historique')}
+                placeholder={t('Client, téléphone, offre, référence, statut, montant ou date')}
+              />
+              {historyQuery && <button type="button" aria-label={t('Effacer la recherche')} onClick={() => setHistoryQuery('')}><X size={15} aria-hidden="true" /></button>}
+            </label>
+            <select aria-label={t('Filtrer par statut')} value={historyStatus} onChange={(event) => setHistoryStatus(event.target.value as QuickSale['status'] | 'ALL')}>
+              <option value="ALL">{t('Tous les statuts')}</option>
+              {Object.entries(statusLabels).map(([status, label]) => <option key={status} value={status}>{t(label)}</option>)}
+            </select>
+            <span className="quick-sales-history-count" aria-live="polite">
+              {filteredSales.length} {t(filteredSales.length === 1 ? 'vente affichée' : 'ventes affichées')}
+            </span>
+            {hasHistoryFilters && <button type="button" className="quick-sales-history-reset" onClick={clearHistoryFilters}><X size={14} aria-hidden="true" />{t('Réinitialiser')}</button>}
+          </div>
+          {filteredSales.length === 0 ? (
+            <div className="quick-sales-empty quick-sales-filter-empty"><strong>{t('Aucune vente ne correspond à ces filtres.')}</strong><button type="button" className="outline-button compact" onClick={clearHistoryFilters}>{t('Réinitialiser les filtres')}</button></div>
+          ) : <div className="quick-sales-cards">{filteredSales.map((sale) => (
+            <article className="quick-sale-card" key={sale.id}>
+              <header><div><span className="quick-sale-reference">#{sale.id}</span><span className={`quick-sale-status status-${sale.status.toLowerCase()}`}>{t(statusLabels[sale.status])}</span></div><time dateTime={sale.createdAt}>{new Date(sale.createdAt).toLocaleDateString('fr-FR')}</time></header>
+              <div className="quick-sale-card-main"><div><strong>{sale.productTitle}</strong><span>{sale.customerName} · {sale.customerPhone}</span><small>{sale.customerCity}{sale.quantity > 1 ? ` · ${sale.quantity} ${t('unités')}` : ''}</small></div><strong>{formatAr(sale.totalAmount)}</strong></div>
+              <div className="quick-sale-progress" aria-label={`${t('Statut')}: ${t(statusLabels[sale.status])}`}>
+                {(['NEW', 'CONTACTED', 'IN_PROGRESS', 'COMPLETED'] as const).map((step, index) => {
+                  const currentIndex = sale.status === 'CANCELLED' ? -1 : ['NEW', 'CONTACTED', 'IN_PROGRESS', 'COMPLETED'].indexOf(sale.status)
+                  return <span key={step} className={index <= currentIndex ? 'is-complete' : ''} />
+                })}
+              </div>
+              <footer><span>{sale.commissionCredited ? <><BadgeCheck size={15} />{t('Commission créditée')}</> : <><ShieldCheck size={15} />{t('Commission après livraison et paiement confirmés')}</>}</span><strong>{formatAr(sale.commissionAmount)}</strong>{!sale.commissionCredited && <small>{formatAr(sale.unitCommissionAmount)} × {sale.quantity} = {t('commission totale')}</small>}</footer>
+            </article>
+          ))}</div>}
+        </>}
       </section>
 
       <Modal open={createOpen} title={t('Enregistrer une vente rapide')} className="quick-sale-create-modal" onClose={() => !saving && setCreateOpen(false)} footer={<><button type="button" className="outline-button" disabled={saving} onClick={() => setCreateOpen(false)}>{t('Annuler')}</button><button type="submit" form="quick-sale-create-form" className="primary-button" disabled={saving}>{saving ? t('Enregistrement…') : t('Enregistrer la commande')}</button></>}>
@@ -261,7 +350,7 @@ export default function QuickSalesPage() {
                           <div className="quick-sale-product-results" role="listbox" aria-label={t(productSearch.trim() ? 'Résultats de recherche' : 'Offres récentes')}>
                             {productResults.map((product) => <button type="button" role="option" aria-selected={false} key={product.id} onClick={() => chooseProduct(product)}>
                               <span><strong>{product.title}</strong><small>{product.reference} · {formatAr(product.price)}</small></span>
-                              <span className="quick-sale-product-commission">{formatAr(product.fullCycleCommissionAmount)}</span>
+                              <span className="quick-sale-product-commission"><small>{t('Commission par pièce')}</small>{formatAr(product.fullCycleCommissionAmount)}</span>
                             </button>)}
                           </div>
                           {hasMoreProducts && <button type="button" className="outline-button compact quick-sale-load-more" disabled={loadingMoreProducts} onClick={() => void loadMoreProducts()}>{loadingMoreProducts ? t('Chargement…') : t('Charger plus de résultats')}</button>}
@@ -271,8 +360,8 @@ export default function QuickSalesPage() {
                         : <p className="quick-sale-product-picker-message" role="status">{t(productSearch ? 'Aucune offre trouvée. Essayez une autre recherche.' : 'Aucune offre rapide publiée disponible.')}</p>}
               </div>
             )}
-            {selectedProduct && <div className="quick-sale-price-note"><span>{t('Commission par commande')}</span><strong>{formatAr(selectedProduct.fullCycleCommissionAmount)}</strong><small>{t('Le montant est figé à la création et crédité après validation admin.')}</small></div>}
-            <label>{t('Quantité')} *<input required type="number" min="1" max="99" step="1" value={form.quantity} onChange={(event) => setForm((current) => ({ ...current, quantity: event.target.value }))} /></label>
+            {selectedProduct && <div className="quick-sale-price-note"><span>{t('Commission par pièce')}</span><strong>{formatAr(selectedProduct.fullCycleCommissionAmount)}</strong><small>{estimatedCommission === null ? t('Saisissez une quantité valide.') : `${form.quantity} × ${formatAr(selectedProduct.fullCycleCommissionAmount)} = ${formatAr(estimatedCommission.toString())} · ${t('Commission totale estimée')}`}</small><small>{t('Le montant unitaire est figé à la création et crédité après validation admin.')}</small></div>}
+            <label>{t('Quantité')} *<input required type="number" min={selectedProduct?.quickSaleMinQuantity ?? 1} max="99" step="1" value={form.quantity} onChange={(event) => setForm((current) => ({ ...current, quantity: event.target.value }))} />{selectedProduct && <small className="quick-sale-quantity-hint">{t('Minimum requis')}: {selectedProduct.quickSaleMinQuantity}</small>}</label>
           </section>
           <section><h3>{t('Coordonnées du client')}</h3>
             <label>{t('Nom du client')} *<input required minLength={2} maxLength={150} autoComplete="name" value={form.customerName} onChange={(event) => setForm((current) => ({ ...current, customerName: event.target.value }))} /></label>

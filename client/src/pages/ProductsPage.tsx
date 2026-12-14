@@ -1,15 +1,43 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, ChevronDown, Download, Eye, FileText, Image as ImageIcon, PackageOpen, Search, SlidersHorizontal, UsersRound, Video, X } from 'lucide-react'
+import { ArrowRight, ChevronDown, Copy, Download, Eye, FileText, Image as ImageIcon, PackageOpen, Search, SlidersHorizontal, UsersRound, Video, X } from 'lucide-react'
 import api, { type ContentReaction, type Product } from '../api/client'
 import { AdvertisementSidebar } from '../components/ads/AdvertisementSidebar'
 import { ContentReactionBar } from '../components/ui/EmojiTools'
 import { Modal } from '../components/ui/Modal'
 import { useI18n } from '../i18n'
+import { getIntlLocale, type Language } from '../utils/locale'
+import { notify } from '../utils/toast'
 import './ProductsPage.css'
 
-function formatAmount(amount: string | null, language: string, unavailableLabel: string) {
+async function copyProductReference(reference: string, t: (text: string) => string) {
+  try {
+    await navigator.clipboard.writeText(reference)
+    notify(`${t('Référence copiée')} ${reference}`, 'success')
+  } catch {
+    notify(t('Impossible de copier la référence. Vérifiez les autorisations du navigateur.'), 'error')
+  }
+}
+
+function ProductReferenceCopyButton({ reference }: { reference: string }) {
+  const { t } = useI18n()
+
+  return (
+    <button
+      type="button"
+      className="agent-product-reference-copy"
+      aria-label={`${t('Copier la référence')} ${reference}`}
+      title={t('Copier la référence')}
+      onClick={() => void copyProductReference(reference, t)}
+    >
+      <Copy size={13} aria-hidden="true" />
+      <span>{t('Copier')}</span>
+    </button>
+  )
+}
+
+function formatAmount(amount: string | null, language: Language, unavailableLabel: string) {
   if (amount === null) return unavailableLabel
-  const locale = language === 'en' ? 'en-US' : 'fr-FR'
+  const locale = getIntlLocale(language)
   return `${new Intl.NumberFormat(locale).format(BigInt(amount))} Ar`
 }
 
@@ -55,7 +83,7 @@ function ProductCard({
   onReactionError,
 }: {
   product: Product
-  language: string
+  language: Language
   onOpen: () => void
   onReactionChange: (reactions: ContentReaction[]) => void
   onReactionError: (message: string) => void
@@ -64,6 +92,7 @@ function ProductCard({
   const price = product.priceMode === 'FIXED'
     ? formatAmount(product.price, language, t('À confirmer'))
     : t('Sur devis')
+  const hasQuickSaleCommission = product.salesProcess === 'QUICK' || product.salesProcess === 'BOTH'
   const previewImage = product.files?.find((file) => getMediaType(file.fileUrl, file.fileName) === 'image')
 
   return (
@@ -74,9 +103,6 @@ function ProductCard({
           <span className="agent-product-type-badge">{product.type === 'SERVICE' ? t('Service') : t('Produit')}</span>
           {(product.salesProcess === 'QUICK' || product.salesProcess === 'BOTH') && <span className="agent-product-quick-badge">{t('Vente rapide')}</span>}
           {(product.salesProcess === 'ACCOMPANIED' || product.salesProcess === 'BOTH') && <span className="agent-product-accompanied-badge">{t('Vente accompagnée')}</span>}
-          {product.domain && <span>{product.domain}</span>}
-          {product.sector && <span>{product.sector}</span>}
-          {product.category && <span>{product.category}</span>}
         </div>
         <span className={`agent-product-price-badge ${product.priceMode === 'QUOTE' ? 'is-quote' : ''}`}>
           {product.priceMode === 'FIXED' ? t('Prix fixe') : t('Sur devis')}
@@ -87,7 +113,10 @@ function ProductCard({
         <div className="agent-product-card-overview">
           <div className="agent-product-card-copy">
             <h2>{product.title}</h2>
-            <small className="agent-product-reference">Réf. {product.reference}</small>
+            <div className="agent-product-reference-row">
+              <small className="agent-product-reference">Réf. {product.reference}</small>
+              <ProductReferenceCopyButton reference={product.reference} />
+            </div>
             <p className="agent-product-card-description">{product.description}</p>
             <div className="agent-product-audience">
               <UsersRound size={17} aria-hidden="true" />
@@ -110,10 +139,13 @@ function ProductCard({
         <div className="agent-product-card-commissions">
           <div className="agent-product-card-commission-heading"><strong>{t('Vos commissions')}</strong><span>{t('en ariary')}</span></div>
           <ul>
-            <li><span>{t('Lead')}</span><strong>{formatAmount(product.leadCommissionAmount, language, '—')}</strong></li>
-            <li><span>{t('Vente')}</span><strong>{formatAmount(product.saleCommissionAmount, language, '—')}</strong></li>
-            <li><span>{t('Cycle complet')}</span><strong>{formatAmount(product.fullCycleCommissionAmount, language, '—')}</strong></li>
+            {product.salesProcess !== 'QUICK' && <>
+              <li><span>{t('Lead')}</span><strong>{formatAmount(product.leadCommissionAmount, language, '—')}</strong></li>
+              <li><span>{t('Vente')}</span><strong>{formatAmount(product.saleCommissionAmount, language, '—')}</strong></li>
+            </>}
+            <li><span>{t(product.salesProcess === 'QUICK' ? 'Prospection + vente' : 'Cycle complet')}</span><strong>{formatAmount(product.fullCycleCommissionAmount, language, '—')}</strong></li>
           </ul>
+          {hasQuickSaleCommission && <p className="agent-product-unit-commission-note">{t('En vente rapide, la commission « Prospection + vente » est par unité vendue : montant affiché × quantité vendue.')}</p>}
         </div>
         <div className="agent-product-card-engagement">
           <span><Eye size={14} aria-hidden="true" />{product.visitorCount ?? 0} {t((product.visitorCount ?? 0) === 1 ? 'agent unique' : 'agents uniques')}</span>
@@ -149,7 +181,7 @@ export default function ProductsPage() {
   const [loadError, setLoadError] = useState('')
   const [productActionError, setProductActionError] = useState('')
   const [retryCount, setRetryCount] = useState(0)
-  const locale = language === 'en' ? 'en-US' : 'fr-FR'
+  const locale = getIntlLocale(language)
 
   useEffect(() => {
     let active = true
@@ -291,10 +323,16 @@ export default function ProductsPage() {
             </button>
           ))}
         </div>
-        {categories.length > 0 && <div className="agent-product-categories" role="group" aria-label={t('Filtrer par catégorie')}>
-          <button type="button" className={!selectedCategory ? 'is-active' : ''} aria-pressed={!selectedCategory} onClick={() => setSelectedCategory('')}>{t('Toutes')}</button>
-          {categories.map((category) => <button key={category} type="button" className={selectedCategory === category ? 'is-active' : ''} aria-pressed={selectedCategory === category} onClick={() => setSelectedCategory(category)}>{category}</button>)}
-        </div>}
+        {categories.length > 0 && <label className="agent-product-category-select">
+          <span>{t('Catégorie')}</span>
+          <div className="agent-product-category-control">
+            <select aria-label={t('Filtrer par catégorie')} value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)}>
+              <option value="">{t('Toutes')}</option>
+              {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+            </select>
+            <ChevronDown size={17} aria-hidden="true" />
+          </div>
+        </label>}
         <div className="agent-products-filter-actions">
           <button
             type="button"
@@ -376,7 +414,10 @@ export default function ProductsPage() {
             <p className="eyebrow">{t('FICHE COMMERCIALE')}</p>
             <div className="agent-product-detail-tags">
               <span className="agent-product-detail-type">{selected.type === 'SERVICE' ? t('Service') : t('Produit')}</span>
-              <span className="agent-product-detail-reference">Réf. {selected.reference}</span>
+              <span className="agent-product-detail-reference">
+                Réf. {selected.reference}
+                <ProductReferenceCopyButton reference={selected.reference} />
+              </span>
               {selected.domain && <span>{selected.domain}</span>}
               {selected.sector && <span>{selected.sector}</span>}
               {selected.category && <span>{selected.category}</span>}
@@ -414,10 +455,13 @@ export default function ProductsPage() {
 
           <section className="agent-product-detail-commissions">
             <div className="agent-product-detail-section-heading"><span>03</span><div><h3>{t('Votre rémunération')}</h3><p>{t('Le montant dépend du parcours réalisé.')}</p></div></div>
+            {(selected.salesProcess === 'QUICK' || selected.salesProcess === 'BOTH') && <p className="agent-product-unit-commission-note">{t('En vente rapide, la commission « Prospection + vente » est par unité vendue : montant affiché × quantité vendue.')}</p>}
             <div className="agent-product-detail-commission-grid">
-              <article><small>{t('Lead')}</small><strong>{formatAmount(selected.leadCommissionAmount, language, t('À confirmer'))}</strong><span>{t('Fournisseur du prospect')}</span></article>
-              <article><small>{t('Vente')}</small><strong>{formatAmount(selected.saleCommissionAmount, language, t('À confirmer'))}</strong><span>{t('Agent closeur')}</span></article>
-              <article><small>{t('Prospection + vente')}</small><strong>{formatAmount(selected.fullCycleCommissionAmount, language, t('À confirmer'))}</strong><span>{t('Agent réalisant tout le cycle')}</span></article>
+              {selected.salesProcess !== 'QUICK' && <>
+                <article><small>{t('Lead')}</small><strong>{formatAmount(selected.leadCommissionAmount, language, t('À confirmer'))}</strong><span>{t('Fournisseur du prospect')}</span></article>
+                <article><small>{t('Vente')}</small><strong>{formatAmount(selected.saleCommissionAmount, language, t('À confirmer'))}</strong><span>{t('Agent closeur')}</span></article>
+              </>}
+              <article><small>{t(selected.salesProcess === 'QUICK' ? 'Prospection + vente' : 'Cycle complet')}</small><strong>{formatAmount(selected.fullCycleCommissionAmount, language, t('À confirmer'))}</strong><span>{t('Agent réalisant tout le cycle')}</span></article>
             </div>
           </section>
           {!!selected.files?.length && <section className="agent-product-detail-media">

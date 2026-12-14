@@ -33,9 +33,10 @@
 .admin-quick-sale-columns p { margin: 0; color: var(--color-text-muted); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 .admin-quick-sale-columns p b { color: var(--color-text-dark); }
 .admin-quick-sale-columns .admin-quick-sale-note { padding-top: 6px; border-top: 1px solid var(--color-border); }
-.admin-quick-sale-commission { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 12px; border: 1px solid #ead8b9; border-radius: 7px; background: #fffaf0; }
+.admin-quick-sale-commission { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; padding: 11px 12px; border: 1px solid #ead8b9; border-radius: 7px; background: #fffaf0; }
 .admin-quick-sale-commission > span { display: inline-flex; align-items: center; gap: 7px; color: #82551d; font-size: 11px; font-weight: 650; }
 .admin-quick-sale-commission > strong { flex: 0 0 auto; color: #553b1d; font-size: 13px; }
+.admin-quick-sale-commission > small { grid-column: 1 / -1; color: #82551d; font-size: 10px; }
 .admin-quick-sale-commission.is-credited { border-color: #c9e2d3; background: #f0f8f3; }
 .admin-quick-sale-commission.is-credited > span, .admin-quick-sale-commission.is-credited > strong { color: #28714a; }
 .admin-quick-sale-payment-note { display: inline-flex; align-items: center; gap: 6px; margin: -5px 0 0; color: var(--color-text-muted); font-size: 10px; }

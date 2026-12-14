@@ -33,6 +33,7 @@ export type Product = {
   reference: string
   type: 'SERVICE' | 'PRODUCT'
   salesProcess: 'ACCOMPANIED' | 'QUICK' | 'BOTH'
+  quickSaleMinQuantity: number
   title: string
   description: string
   targetAudience: string
@@ -62,13 +63,15 @@ export type CreateProductInput = {
   domain: string
   sector: string
   category: string
-  leadCommissionAmount: number
-  saleCommissionAmount: number
+  leadCommissionAmount: number | null
+  saleCommissionAmount: number | null
   fullCycleCommissionAmount: number
+  quickSaleMinQuantity: number
   priceMode: 'FIXED' | 'QUOTE'
   price: number | null
   status: 'BROUILLON' | 'PUBLIE'
 }
+export type UpdateProductInput = Omit<CreateProductInput, 'status'>
 export type MarketplaceProductStatus = 'BROUILLON' | 'PUBLIE' | 'ARCHIVE'
 export type MarketplaceOrderStatus = 'DEMANDEE' | 'CONFIRMEE' | 'EN_PREPARATION' | 'PRETE' | 'EXPEDIEE' | 'LIVREE' | 'ANNULEE'
 export type MarketplaceDeliveryMethod = 'LIVRAISON' | 'COLIS' | 'RECUPERATION'
@@ -129,6 +132,7 @@ export type QuickSaleProductOption = {
   title: string
   price: string
   fullCycleCommissionAmount: string
+  quickSaleMinQuantity: number
 }
 export type QuickSaleProductOptionPage = {
   items: QuickSaleProductOption[]
@@ -149,6 +153,7 @@ export type QuickSale = {
   unitPrice: string
   totalAmount: string
   commissionAmount: string
+  unitCommissionAmount: string
   status: QuickSaleStatus
   paymentMethod: MarketplacePaymentMethod | null
   paymentReference: string | null
@@ -790,6 +795,13 @@ function adminCollaborationErrorMessage(status: number): string {
   return `Impossible de traiter la demande (erreur ${status}). Réessayez.`
 }
 
+function productFormData(input: CreateProductInput | UpdateProductInput, media: File[]): FormData {
+  const body = new FormData()
+  for (const [key, value] of Object.entries(input)) body.append(key, value === null ? '' : String(value))
+  for (const file of media) body.append('media', file)
+  return body
+}
+
 const api = {
   async login(email: string, password: string): Promise<{ token: string; user: SessionUser }> {
     const response = await apiFetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
@@ -1365,12 +1377,20 @@ const api = {
   async updateProspect(id: number, input: NewProspectContact): Promise<ProspectContact> { const response = await apiFetch(`/api/admin/prospects/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(input) }); const payload = await readJsonPayload(response) as { data?: ProspectContact; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier le contact prospect'); return payload.data },
   async deleteProspect(id: number): Promise<void> { const response = await apiFetch(`/api/admin/prospects/${id}`, { method: 'DELETE', headers: authHeaders() }); const payload = await readJsonPayload(response) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de supprimer le prospect') },
   async createProduct(input: CreateProductInput, media: File[] = []): Promise<AdminProduct> {
-    const body = new FormData()
-    for (const [key, value] of Object.entries(input)) body.append(key, value === null ? '' : String(value))
-    for (const file of media) body.append('media', file)
+    const body = productFormData(input, media)
     const response = await apiFetch('/api/admin/products', { method: 'POST', headers: authHeaders(), body })
     const payload = await readJsonPayload(response) as { data?: AdminProduct; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de créer le produit')
+    return payload.data
+  },
+  async updateProduct(id: number, input: UpdateProductInput, media: File[] = []): Promise<AdminProduct> {
+    const response = await apiFetch(`/api/admin/products/${id}`, {
+      method: 'PATCH',
+      headers: authHeaders(),
+      body: productFormData(input, media),
+    })
+    const payload = await readJsonPayload(response) as { data?: AdminProduct; error?: string }
+    if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier l’offre')
     return payload.data
   },
   async quickSaleProductOptions(search = '', cursor?: string): Promise<QuickSaleProductOptionPage> {

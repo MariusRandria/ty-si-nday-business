@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { io, type Socket } from 'socket.io-client'
 import api, { type ChatAgent, type ChatConversation, type ChatMessage, type CommunityAuthor } from '../api/client'
 import { useI18n } from '../i18n'
+import { getIntlLocale } from '../utils/locale'
 import { Archive, ArchiveRestore, ArrowLeft, AudioLines, Check, CheckCheck, CircleCheck, FileText, Maximize2, MessageCircle, Mic, MicOff, MoreHorizontal, Paperclip, Pause, Phone, PhoneCall, PhoneOff, PhoneIncoming, PhoneMissed, PhoneOutgoing, Play, Search, Send, ShieldCheck, Square, SquarePen, Trash2, Video, VideoOff, X } from 'lucide-react'
 import { SubscriberBadge } from '../components/ui/SubscriberBadge'
 import { AgentPresenceDot, AgentPresenceStatus } from '../components/ui/AgentPresence'
@@ -25,8 +26,8 @@ function avatarContent(agent: CommunityAuthor, name: string) {
     : initials(name)
 }
 
-function timeOf(value: string, language: 'fr' | 'en') {
-  return new Date(value).toLocaleTimeString(language === 'en' ? 'en-US' : 'fr-FR', { hour: '2-digit', minute: '2-digit' })
+function timeOf(value: string, language: ReturnType<typeof useI18n>['language']) {
+  return new Date(value).toLocaleTimeString(getIntlLocale(language), { hour: '2-digit', minute: '2-digit' })
 }
 
 type VoiceCallState = {
@@ -65,10 +66,14 @@ function CallLogMessage({ content }: { content: string }) {
     : entry.category === 'missed' ? PhoneMissed
       : entry.category === 'completed' ? PhoneOutgoing
         : entry.category === 'declined' || entry.category === 'cancelled' ? PhoneOff : PhoneCall
-  const label = entry.category === 'completed' && language === 'en'
-    ? entry.callType === 'video'
-      ? entry.label.replace('Appel vidéo passé · ', 'Video call · ')
-      : entry.label.replace('Appel passé · ', 'Call placed · ')
+  const label = entry.category === 'completed' && language !== 'fr'
+    ? language === 'en'
+      ? entry.callType === 'video'
+        ? entry.label.replace('Appel vidéo passé · ', 'Video call · ')
+        : entry.label.replace('Appel passé · ', 'Call placed · ')
+      : entry.callType === 'video'
+        ? entry.label.replace('Appel vidéo passé · ', 'Videoanruf · ')
+        : entry.label.replace('Appel passé · ', 'Anruf getätigt · ')
     : entry.callType === 'video' ? t(entry.label)
       : entry.category === 'missed' ? t('Appel manqué')
         : entry.category === 'declined' ? t('Appel refusé')
@@ -1243,7 +1248,7 @@ export default function CommunityChat({ currentUserId, initialConversationId, in
 
   const activeConversation = conversations.find((item) => item.id === activeId) ?? null
   const recipientOnline = useAgentPresence(activeConversation?.agent.id ?? 0).isOnline
-  const locale = language === 'en' ? 'en' : 'fr'
+  const locale = language
   const existingAgentIds = new Set(conversations.map((conversation) => conversation.agent.id))
   const filteredAgents = agents.filter((agent) => !existingAgentIds.has(agent.id)
     && nameOf(agent).toLocaleLowerCase(locale).includes(agentSearch.toLocaleLowerCase(locale)))
@@ -1357,7 +1362,7 @@ export default function CommunityChat({ currentUserId, initialConversationId, in
             </div>)}
             <div ref={endRef} />
           </div>
-          {attachment && <div className="chat-attachment-preview">{attachment.type.startsWith('audio/') ? <Mic size={18} /> : <FileText size={18} />}<span><strong>{attachment.name}</strong><small>{Math.max(1, Math.round(attachment.size / 1024))} {language === 'en' ? 'KB' : 'Ko'} · {t(attachment.type.startsWith('audio/') ? 'Audio' : attachment.type.startsWith('image/') ? 'Image' : 'Vidéo')}</small></span><button type="button" aria-label={t('Retirer la pièce jointe')} onClick={() => { setAttachment(null); if (fileInputRef.current) fileInputRef.current.value = '' }}><X size={18} /></button></div>}
+          {attachment && <div className="chat-attachment-preview">{attachment.type.startsWith('audio/') ? <Mic size={18} /> : <FileText size={18} />}<span><strong>{attachment.name}</strong><small>{Math.max(1, Math.round(attachment.size / 1024))} {language === 'fr' ? 'Ko' : 'KB'} · {t(attachment.type.startsWith('audio/') ? 'Audio' : attachment.type.startsWith('image/') ? 'Image' : 'Vidéo')}</small></span><button type="button" aria-label={t('Retirer la pièce jointe')} onClick={() => { setAttachment(null); if (fileInputRef.current) fileInputRef.current.value = '' }}><X size={18} /></button></div>}
           <form className="chat-compose" onSubmit={sendMessage}>
             <input ref={fileInputRef} className="chat-file-input" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,audio/webm,audio/ogg,audio/mp4,audio/mpeg,audio/wav,audio/aac,audio/flac" onChange={(event) => void selectChatMedia(event.target.files?.[0])} />
             <button className="chat-tool-button" type="button" aria-label={t('Joindre une image, vidéo ou audio')} title={t('Joindre une image, vidéo ou fichier audio')} disabled={recording || sending} onClick={() => fileInputRef.current?.click()}><Paperclip size={21} /></button>

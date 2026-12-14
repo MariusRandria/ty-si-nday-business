@@ -185,13 +185,13 @@ export default function AgentSettingsPage({ user, theme, onToggleTheme }: { user
           <article className="panel agent-settings-card">
             <div className="agent-settings-card-heading"><span className="agent-settings-icon"><Globe2 size={18} /></span><div><h3>{t('Langue de l’application')}</h3><p>{t('Sélectionnez la langue de l’application.')}</p></div></div>
             <div className="agent-settings-language-list" role="group" aria-label={t('Langue de l’application')}>
-              {(['fr', 'en'] as const).map((option) => (
+              {(['fr', 'en', 'de'] as const).map((option) => (
                 <button key={option} type="button" aria-pressed={language === option} className={`agent-settings-language${language === option ? ' is-selected' : ''}`} onClick={() => setLanguage(option)}>
-                  <span>{option === 'fr' ? 'Français' : 'English'}</span>{language === option && <Check size={18} />}
+                  <span>{option === 'fr' ? 'Français' : option === 'en' ? 'English' : 'Deutsch'}</span>{language === option && <Check size={18} />}
                 </button>
               ))}
             </div>
-            <p className="agent-settings-language-note" role="status">{t(language === 'en' ? 'Votre espace agent s’affiche en anglais.' : 'Votre espace agent s’affiche en français.')}</p>
+            <p className="agent-settings-language-note" role="status">{t(language === 'en' ? 'Votre espace agent s’affiche en anglais.' : language === 'de' ? 'Votre espace agent s’affiche en allemand.' : 'Votre espace agent s’affiche en français.')}</p>
           </article>
         </div>
       </section>

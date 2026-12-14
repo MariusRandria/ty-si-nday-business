@@ -1,6 +1,6 @@
 import { Router, type NextFunction, type Response } from 'express';
 import { getAdminDashboard, listApplications, resendApplicationApprovalEmail, updateApplication, updateAgentStatus, listReports, updateReport, listWithdrawals, getWithdrawalProof, updateWithdrawal } from './admin.controller.js';
-import { createProduct, deleteAdminProduct, listAdminProducts, updateProductStatus } from '../products/product.controller.js';
+import { createProduct, deleteAdminProduct, listAdminProducts, updateProduct, updateProductStatus } from '../products/product.controller.js';
 import { requireAdminTotp } from '../collaboration/admin-totp.js';
 import { listAdminQuickSales, updateAdminQuickSale } from '../quick-sales/quick-sales.controller.js';
 import { requireQuickSaleCompletionTotp } from '../quick-sales/quick-sales.routes.js';
@@ -96,6 +96,7 @@ adminRouter.get('/withdrawals/:id/proof', getWithdrawalProof);
 adminRouter.patch('/withdrawals/:id', parseWithdrawalProof, requireWithdrawalPaymentTotp, updateWithdrawal);
 adminRouter.get('/products', listAdminProducts);
 adminRouter.post('/products', handleProductMediaUpload, createProduct);
+adminRouter.patch('/products/:id', handleProductMediaUpload, updateProduct);
 adminRouter.patch('/products/:id/status', updateProductStatus);
 adminRouter.delete('/products/:id', deleteAdminProduct);
 adminRouter.get('/quick-sales', listAdminQuickSales);

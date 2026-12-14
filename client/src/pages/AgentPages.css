@@ -830,6 +830,273 @@
   font-size: clamp(21px, 1.7vw, 26px);
 }
 
+.app-shell .agent-dashboard .agent-quick-sales-overview {
+  display: grid;
+  gap: 18px;
+  margin: 0;
+  padding: 21px;
+  border: 1px solid color-mix(in srgb, #8570df 20%, var(--line)) !important;
+  border-radius: 20px !important;
+  background:
+    radial-gradient(circle at 92% 5%, rgba(128, 104, 221, .09), transparent 25%),
+    var(--surface) !important;
+  box-shadow: 0 10px 28px rgba(37, 39, 72, .045) !important;
+}
+
+.agent-quick-sales-overview-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.agent-quick-sales-overview-heading h2 {
+  margin: 0 0 5px;
+  color: var(--ink) !important;
+  font-size: 18px;
+}
+
+.agent-quick-sales-overview-heading p {
+  max-width: 700px;
+  margin: 0;
+  color: var(--muted) !important;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.agent-quick-sales-overview-heading .section-kicker {
+  display: block;
+  margin-bottom: 5px;
+  color: #8065d6 !important;
+}
+
+.agent-quick-sales-overview-heading .outline-button {
+  display: inline-flex;
+  min-height: 40px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface);
+  color: var(--color-primary-violet);
+  font-size: 10px;
+}
+
+.agent-quick-sales-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.agent-quick-sales-metrics article {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 112px;
+  align-content: space-between;
+  gap: 9px;
+  padding: 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-muted) 58%, var(--surface));
+}
+
+.agent-quick-sales-metrics article::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(90deg, #9276e8, #54b999);
+  content: '';
+}
+
+.agent-quick-sales-metrics article > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.agent-quick-sales-metrics article > span svg {
+  color: #8065d6;
+}
+
+.agent-quick-sales-metrics article > strong {
+  color: var(--ink);
+  font: 800 21px/1.15 var(--font-display, 'Manrope', sans-serif);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.agent-quick-sales-metrics article > strong small {
+  color: var(--muted);
+  font: 650 10px var(--font-body, 'Manrope', sans-serif);
+}
+
+.agent-quick-sales-metrics article > small {
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.35;
+}
+
+.app-shell .agent-dashboard-trends {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  min-width: 0;
+}
+
+.agent-trend-card {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  gap: 15px;
+  padding: 18px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, #8570df 16%, var(--line));
+  border-radius: 19px;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(126, 104, 222, .08), transparent 27%),
+    var(--surface);
+  box-shadow: 0 12px 30px rgba(37, 39, 72, .05);
+}
+
+.agent-trend-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.agent-trend-heading h3 {
+  margin: 0 0 5px;
+  color: var(--ink);
+  font: 750 14px/1.35 var(--font-display, 'Manrope', sans-serif);
+}
+
+.agent-trend-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.agent-trend-heading > span {
+  flex: 0 0 auto;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, #8570df 19%, var(--line));
+  border-radius: 999px;
+  background: color-mix(in srgb, #8570df 7%, var(--surface));
+  color: #8065d6;
+  font-size: 9px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.agent-trend-chart-wrap {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.agent-trend-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.agent-trend-grid-line {
+  stroke: var(--line);
+  stroke-dasharray: 3 7;
+  stroke-width: 1;
+}
+
+.agent-trend-axis-label {
+  fill: var(--muted);
+  font: 500 10px var(--font-body, 'Manrope', sans-serif);
+}
+
+.agent-trend-date-label {
+  font-size: 9px;
+}
+
+.agent-trend-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px 16px;
+  min-height: 18px;
+}
+
+.agent-trend-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.agent-trend-legend i {
+  width: 17px;
+  height: 3px;
+  border-radius: 999px;
+}
+
+.agent-trend-card > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.agent-trend-card > footer > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9px;
+}
+
+.agent-trend-card > footer > span svg,
+.agent-trend-card > footer > svg {
+  color: #8065d6;
+}
+
+.agent-trend-loading {
+  display: grid;
+  height: 160px;
+  align-content: center;
+  gap: 20px;
+}
+
+.agent-trend-loading i {
+  display: block;
+  height: 1px;
+  background: var(--line);
+}
+
+.agent-trend-loading i:nth-child(2) { width: 84%; }
+.agent-trend-loading i:nth-child(3) { width: 68%; }
+
+.agent-trend-empty,
+.agent-trend-no-data {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.agent-trend-no-data {
+  margin-top: -7px;
+  text-align: center;
+}
+
 .app-shell .agent-dashboard .agent-dashboard-content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -979,6 +1246,20 @@
 .app-shell.theme-dark .agent-dashboard-commissions { background: #171823 !important; }
 .app-shell.theme-dark .agent-dashboard .agent-activity-row { background: #20212e; }
 .app-shell.theme-dark .agent-dashboard .agent-reports-panel th { background: #20212e; }
+.app-shell.theme-dark .agent-quick-sales-overview {
+  border-color: #36354d !important;
+  background:
+    radial-gradient(circle at 92% 5%, rgba(142, 116, 227, .13), transparent 25%),
+    #191a28 !important;
+}
+.app-shell.theme-dark .agent-quick-sales-metrics article { background: #20212e; }
+.app-shell.theme-dark .agent-trend-card {
+  border-color: #36354d;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(142, 116, 227, .12), transparent 27%),
+    #191a28;
+}
+.app-shell.theme-dark .agent-trend-heading > span { color: #c4b4ff; }
 .app-shell.theme-dark .agent-dashboard .agent-reports-panel .text-button {
   border-color: #414154;
   background: #20212e;
@@ -988,6 +1269,7 @@
 @media (max-width: 1000px) {
   .app-shell .agent-dashboard .agent-dashboard-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .app-shell .agent-dashboard .agent-activity-panel .transaction-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .agent-quick-sales-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 700px) {
@@ -1003,6 +1285,10 @@
   .app-shell .agent-dashboard .agent-dashboard-commissions { padding: 16px; border-radius: 17px; }
   .app-shell .agent-dashboard .agent-dashboard-commissions h2 { font-size: 16px; }
   .app-shell .agent-dashboard .agent-commission-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .app-shell .agent-dashboard-trends { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .app-shell .agent-dashboard .agent-quick-sales-overview { padding: 16px; border-radius: 17px !important; }
+  .agent-quick-sales-overview-heading { align-items: flex-start; flex-direction: column; }
+  .agent-quick-sales-overview-heading .outline-button { width: 100%; justify-content: center; }
   .app-shell .agent-dashboard .agent-commission-grid > .metric { min-height: 112px; padding: 14px; }
   .app-shell .agent-dashboard .agent-dashboard-content { gap: 14px; }
   .app-shell .agent-dashboard .agent-activity-panel,

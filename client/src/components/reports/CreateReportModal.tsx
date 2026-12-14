@@ -5,6 +5,7 @@ import type { ReportType } from '../../types/report'
 import useCommissionAmounts from '../../hooks/useCommissionAmounts'
 import { notify } from '../../utils/toast'
 import { useI18n } from '../../i18n'
+import { getIntlLocale } from '../../utils/locale'
 
 const REPORT_TYPES: { value: ReportType; label: string; description: string; requirement: string }[] = [
   {
@@ -179,7 +180,7 @@ export default function CreateReportModal({ onClose, onSaved, user }: { onClose:
                 />
                 <span className="report-nature-title">{t(type.label)}</span>
                 <span className="report-nature-description">{t(type.description)}</span>
-                <strong className="report-nature-amount">{commissionForType(type.value) === null ? t('Montant indisponible') : `${commissionForType(type.value)!.toLocaleString(language === 'en' ? 'en-US' : 'fr-FR')} Ar`}</strong>
+                <strong className="report-nature-amount">{commissionForType(type.value) === null ? t('Montant indisponible') : `${commissionForType(type.value)!.toLocaleString(getIntlLocale(language))} Ar`}</strong>
                 <small className="report-nature-description">{t(type.requirement)}</small>
               </label>
             ))}
@@ -229,7 +230,7 @@ export default function CreateReportModal({ onClose, onSaved, user }: { onClose:
           </button>
           {form.productId === null && <p className="commission-note">{t('Prestation sur mesure sélectionnée.')}</p>}
           {selectedProduct && <p className="commission-note">{t('Prix de l’offre')} : {selectedProduct.priceMode === 'FIXED' && selectedProduct.price !== null
-            ? `${Number(selectedProduct.price).toLocaleString(language === 'en' ? 'en-US' : 'fr-FR')} Ar`
+            ? `${Number(selectedProduct.price).toLocaleString(getIntlLocale(language))} Ar`
             : t('Sur devis')}</p>}
           {form.productId === null && <label>{t('Décrivez la prestation sur mesure')} *
             <textarea required minLength={5} maxLength={2000} value={form.customServiceDescription ?? ''} onChange={(event) => update('customServiceDescription', event.target.value)} placeholder={t('Ex. développement d’une application métier adaptée aux besoins du client')} />
@@ -280,7 +281,7 @@ export default function CreateReportModal({ onClose, onSaved, user }: { onClose:
           </label>
         </div>
 
-        <div className="commission-total"><span>{t('Commission potentielle')}</span><strong>{estimatedCommission === null ? t('Indisponible') : `${estimatedCommission.toLocaleString(language === 'en' ? 'en-US' : 'fr-FR')} Ar`}</strong></div>
+        <div className="commission-total"><span>{t('Commission potentielle')}</span><strong>{estimatedCommission === null ? t('Indisponible') : `${estimatedCommission.toLocaleString(getIntlLocale(language))} Ar`}</strong></div>
         {error && <p className="form-error" role="alert">{error}</p>}
 
         <div className="modal-actions">

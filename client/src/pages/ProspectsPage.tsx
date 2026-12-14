@@ -4,6 +4,7 @@ import api, { type ProspectContact } from '../api/client'
 import { LoadingState } from '../components/ui/LoadingState'
 import { Modal } from '../components/ui/Modal'
 import { useI18n } from '../i18n'
+import { getIntlLocale, type Language } from '../utils/locale'
 import './admin/ProspectPages.css'
 
 type GeoPoint = [longitude: number, latitude: number]
@@ -11,7 +12,7 @@ type RouteOrigin = { coordinates: GeoPoint; updatedAt: number }
 
 const googleMapsApiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim() ?? ''
 
-function googleMapUrl(prospect: ProspectContact, origin: GeoPoint | undefined, language: 'fr' | 'en') {
+function googleMapUrl(prospect: ProspectContact, origin: GeoPoint | undefined, language: Language) {
   const params = new URLSearchParams({ key: googleMapsApiKey, language, region: 'MG' })
   if (origin) {
     params.set('origin', `${origin[1]},${origin[0]}`)
@@ -42,8 +43,8 @@ function contactLink(contact: string) {
   return null
 }
 
-function dateLabel(value: string, language: 'fr' | 'en') {
-  return new Date(value).toLocaleDateString(language === 'en' ? 'en-US' : 'fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
+function dateLabel(value: string, language: Language) {
+  return new Date(value).toLocaleDateString(getIntlLocale(language), { day: 'numeric', month: 'long', year: 'numeric' })
 }
 
 export default function ProspectsPage({ onSubscribe }: { onSubscribe: () => void }) {
@@ -85,7 +86,7 @@ export default function ProspectsPage({ onSubscribe }: { onSubscribe: () => void
   }, [t])
 
   const filteredProspects = useMemo(() => {
-    const locale = language === 'en' ? 'en-US' : 'fr'
+    const locale = getIntlLocale(language)
     const normalizedQuery = query.trim().toLocaleLowerCase(locale)
     if (!normalizedQuery) return prospects
     return prospects.filter((prospect) => [

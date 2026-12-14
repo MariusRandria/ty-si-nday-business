@@ -2,20 +2,20 @@ import type { View } from '../../types/report'
 import type { SessionUser } from '../../api/client'
 import { notify } from '../../utils/toast'
 import { confirmAction } from '../../utils/confirmation'
-import { BadgeCheck, LayoutDashboard, UsersRound, ClipboardCheck, WalletCards, PackageOpen, Settings, MessagesSquare, LogOut, X, MapPinned, ClipboardList, ShieldCheck, UserRoundCog, FileCheck2, ShoppingBag, ShoppingCart } from 'lucide-react'
+import { BadgeCheck, LayoutDashboard, UsersRound, ClipboardCheck, WalletCards, PackageOpen, Settings, MessagesSquare, LogOut, X, ContactRound, ClipboardList, ShieldCheck, UserRoundCog, FileCheck2, ShoppingBag, Zap } from 'lucide-react'
 
 const items: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'admin-dashboard', label: 'Vue d’ensemble', icon: LayoutDashboard },
   { id: 'admin-applications', label: 'Validation inscriptions', icon: UsersRound },
   { id: 'admin-reports', label: 'Rapports à traiter', icon: ClipboardCheck },
-  { id: 'admin-quick-sales', label: 'Ventes rapides', icon: ShoppingCart },
+  { id: 'admin-quick-sales', label: 'Ventes rapides', icon: Zap },
   { id: 'admin-collaboration', label: 'Vérification des ventes', icon: ClipboardList },
   { id: 'admin-signed-contracts', label: 'Contrats signés', icon: FileCheck2 },
   { id: 'admin-collaboration-team', label: 'Équipe ventes', icon: UserRoundCog },
   { id: 'admin-withdrawals', label: 'Retraits', icon: WalletCards },
   { id: 'admin-products', label: 'Catalogue produits', icon: PackageOpen },
   { id: 'admin-marketplace', label: 'Marketplace agents', icon: ShoppingBag },
-  { id: 'admin-prospects', label: 'Contacts prospects', icon: MapPinned },
+  { id: 'admin-prospects', label: 'Contacts prospects', icon: ContactRound },
   { id: 'admin-subscriptions', label: 'Demandes badge', icon: BadgeCheck },
   { id: 'admin-settings', label: 'Paramètres', icon: Settings },
   { id: 'admin-security', label: 'Code administrateur', icon: ShieldCheck },

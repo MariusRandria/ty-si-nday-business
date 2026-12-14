@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import api, { type CollaborationCommission, type CollaborationCommissionSummary } from '../api/client'
 import { useI18n } from '../i18n'
+import type { Language } from '../utils/locale'
 import { StatusBadge } from '../components/collaboration/StatusBadge'
 import '../components/collaboration/collaboration.css'
 import '../components/ui/ui.css'
@@ -17,7 +18,7 @@ const paymentModes: Record<NonNullable<CollaborationCommission['paymentMode']>, 
   CASH: 'Espèces',
 }
 
-function CommissionCard({ commission, t, language }: { commission: CollaborationCommission; t: (text: string) => string; language: 'fr' | 'en' }) {
+function CommissionCard({ commission, t, language }: { commission: CollaborationCommission; t: (text: string) => string; language: Language }) {
   const amount = commission.netAmount ?? commission.amount
   return (
     <article className="collaboration-commission">

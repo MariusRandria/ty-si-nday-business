@@ -8,7 +8,7 @@ import { writeCollaborationAudit } from '../collaboration/collaboration.audit.js
 import { notifyAdmins, notifyUser } from '../notifications/notifications.service.js'
 import { formatProductReference, parseProductReference } from '../products/product-reference.js'
 import { toQuickSaleProductFullTextQuery } from './quick-sales.catalog-search.js'
-import { canCreditQuickSaleCommission, canTransitionQuickSaleStatus, isQuickSaleOffer } from './quick-sales.policy.js'
+import { calculateQuickSaleCommissionAmount, canCreditQuickSaleCommission, canTransitionQuickSaleStatus, isQuickSaleOffer, isQuickSaleQuantityAllowed } from './quick-sales.policy.js'
 
 const QUICK_SALE_PRODUCT_PAGE_SIZE = 20
 
@@ -22,6 +22,7 @@ type QuickSaleProductSearchRow = {
   title: string
   price: bigint
   fullCycleCommissionAmount: bigint
+  quickSaleMinQuantity: number
 }
 
 const createQuickSaleSchema = z.object({
@@ -58,10 +59,11 @@ function serializeQuickSale<T extends {
   customerCityCiphertext: string
   deliveryAddressCiphertext: string | null
   agentNoteCiphertext: string | null
+  quantity: number
   totalAmount: bigint
   unitPrice: bigint
   commissionAmount: bigint
-  commissionTransaction?: { id: number } | null
+  commissionTransaction?: { id: number; amount: bigint } | null
 }>(sale: T) {
   const {
     requestToken: _requestToken,
@@ -87,12 +89,13 @@ function serializeQuickSale<T extends {
     agentNote: agentNoteCiphertext === null ? null : decryptPii(agentNoteCiphertext),
     totalAmount: totalAmount.toString(),
     unitPrice: unitPrice.toString(),
-    commissionAmount: commissionAmount.toString(),
+    unitCommissionAmount: commissionAmount.toString(),
+    commissionAmount: (commissionTransaction?.amount ?? commissionAmount * BigInt(sale.quantity)).toString(),
     commissionCredited: Boolean(commissionTransaction),
   }
 }
 
-const commissionRelation = { commissionTransaction: { select: { id: true } } } as const
+const commissionRelation = { commissionTransaction: { select: { id: true, amount: true } } } as const
 
 async function findExistingRequest(requestToken: string, agentId: number) {
   const existing = await prisma.quickSale.findUnique({
@@ -159,7 +162,8 @@ export async function listQuickSaleProductOptions(request: AuthRequest, response
       p.id,
       p.title,
       p.price,
-      p.full_cycle_commission_amount AS fullCycleCommissionAmount
+      p.full_cycle_commission_amount AS fullCycleCommissionAmount,
+      p.quick_sale_min_quantity AS quickSaleMinQuantity
     FROM products AS p
     WHERE p.status = 'PUBLIE'
       AND p.sales_process IN ('QUICK', 'BOTH')
@@ -182,6 +186,7 @@ export async function listQuickSaleProductOptions(request: AuthRequest, response
         title: product.title,
         price: product.price.toString(),
         fullCycleCommissionAmount: product.fullCycleCommissionAmount.toString(),
+        quickSaleMinQuantity: product.quickSaleMinQuantity,
       })),
       nextCursor: hasMore ? String(items[items.length - 1].id) : null,
       hasMore,
@@ -229,16 +234,25 @@ export async function createAgentQuickSale(request: AuthRequest, response: Respo
       priceMode: true,
       price: true,
       fullCycleCommissionAmount: true,
+      quickSaleMinQuantity: true,
     },
   })
   if (!product || !isQuickSaleOffer(product)) {
     response.status(400).json({ error: 'Cette offre n’est pas disponible pour une vente rapide.' })
     return
   }
+  if (!isQuickSaleQuantityAllowed(input.quantity, product.quickSaleMinQuantity)) {
+    response.status(400).json({ error: `La quantité minimale pour cette offre est de ${product.quickSaleMinQuantity} unités.` })
+    return
+  }
 
   const totalAmount = product.price! * BigInt(input.quantity)
   if (totalAmount > 9_223_372_036_854_775_807n) {
     response.status(400).json({ error: 'Le montant total de cette commande est trop élevé.' })
+    return
+  }
+  if (calculateQuickSaleCommissionAmount(product.fullCycleCommissionAmount!, input.quantity) === null) {
+    response.status(400).json({ error: 'La commission totale de cette commande est trop élevée.' })
     return
   }
 
@@ -339,18 +353,23 @@ export async function updateAdminQuickSale(request: AuthRequest, response: Respo
       return { ok: false as const, error: 'Cette transition de statut n’est pas autorisée.', statusCode: 409 as const }
     }
 
+    const totalCommissionAmount = calculateQuickSaleCommissionAmount(current.commissionAmount, current.quantity)
+    if (update.status === 'COMPLETED' && totalCommissionAmount === null) {
+      return { ok: false as const, error: 'La commission totale dépasse le montant maximal autorisé.', statusCode: 409 as const }
+    }
+
     if (update.status === 'COMPLETED' && !canCreditQuickSaleCommission({
       status: current.status,
       paymentReference: update.paymentReference,
       paymentMethod: update.paymentMethod,
-      commissionAmount: current.commissionAmount,
+      commissionAmount: totalCommissionAmount!,
       alreadyCredited: Boolean(current.commissionTransaction),
     })) {
       return { ok: false as const, error: 'Vérifiez que la vente est en cours, que le paiement est identifié et que la commission n’a pas déjà été créditée.', statusCode: 409 as const }
     }
 
     const now = new Date()
-    const completed = await transaction.quickSale.update({
+    const updatedSale = await transaction.quickSale.update({
       where: { id },
       data: update.status === 'COMPLETED'
         ? {
@@ -371,12 +390,19 @@ export async function updateAdminQuickSale(request: AuthRequest, response: Respo
         data: {
           agentId: current.agentId,
           type: 'GAIN_VENTE_RAPIDE',
-          amount: current.commissionAmount,
+          amount: totalCommissionAmount!,
           quickSaleId: current.id,
-          note: `Commission vente rapide · ${current.productTitle} · vente #${current.id}.`,
+          note: `Commission vente rapide · ${current.productTitle} · ${current.commissionAmount.toString()} Ar × ${current.quantity} · vente #${current.id}.`,
         },
       })
     }
+
+    const completed = update.status === 'COMPLETED'
+      ? await transaction.quickSale.findUniqueOrThrow({
+        where: { id },
+        include: { ...commissionRelation, agent: { select: { id: true, email: true, agentProfile: { select: { firstName: true, lastName: true, phone: true, city: true } } } } },
+      })
+      : updatedSale
 
     await writeCollaborationAudit(transaction, {
       actorId: request.user!.id,
@@ -386,7 +412,12 @@ export async function updateAdminQuickSale(request: AuthRequest, response: Respo
       entityId: current.id,
       metadata: {
         ...(update.status === 'COMPLETED'
-          ? { paymentMethod: update.paymentMethod, totalAmount: current.totalAmount.toString(), commissionAmount: current.commissionAmount.toString() }
+          ? {
+            paymentMethod: update.paymentMethod,
+            totalAmount: current.totalAmount.toString(),
+            unitCommissionAmount: current.commissionAmount.toString(),
+            commissionAmount: totalCommissionAmount!.toString(),
+          }
           : {}),
       },
       oldValues: { status: current.status },

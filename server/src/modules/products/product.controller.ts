@@ -12,6 +12,7 @@ import {
 } from '../community/content-reactions.js';
 import {
   persistProductMedia,
+  MAX_PRODUCT_MEDIA_FILES,
   ProductMediaValidationError,
   removePersistedProductMedia,
   type ProductMediaInput,
@@ -22,6 +23,7 @@ import { isAvailableForAccompaniedSales } from './product-sales-process.policy.j
 const productSchema = z.object({
   type: z.enum(['SERVICE', 'PRODUCT']).default('SERVICE'),
   salesProcess: z.enum(['ACCOMPANIED', 'QUICK', 'BOTH']).default('ACCOMPANIED'),
+  quickSaleMinQuantity: z.number().int().min(1).max(99).default(1),
   title: z.string().trim().min(2).max(200),
   description: z.string().trim().min(10),
   targetAudience: z.string().trim().min(2),
@@ -31,9 +33,9 @@ const productSchema = z.object({
   domain: z.string().trim().min(2).max(100),
   sector: z.string().trim().min(2).max(100),
   category: z.string().trim().min(2).max(100),
-  leadCommissionAmount: z.number().int().safe().positive(),
-  saleCommissionAmount: z.number().int().safe().positive(),
-  fullCycleCommissionAmount: z.number().int().safe().positive(),
+  leadCommissionAmount: z.number().int().safe().positive().nullable().optional(),
+  saleCommissionAmount: z.number().int().safe().positive().nullable().optional(),
+  fullCycleCommissionAmount: z.number().int().safe().positive().nullable().optional(),
   status: z.enum(['BROUILLON', 'PUBLIE']).default('BROUILLON'),
 }).superRefine((product, context) => {
   if (product.priceMode === 'FIXED' && product.price === null) {
@@ -45,7 +47,46 @@ const productSchema = z.object({
   if ((product.salesProcess === 'QUICK' || product.salesProcess === 'BOTH') && product.priceMode !== 'FIXED') {
     context.addIssue({ code: 'custom', path: ['priceMode'], message: 'La vente rapide nécessite un prix fixe.' });
   }
+  const requiredCommissionFields = product.salesProcess === 'QUICK'
+    ? ['fullCycleCommissionAmount'] as const
+    : ['leadCommissionAmount', 'saleCommissionAmount', 'fullCycleCommissionAmount'] as const;
+  for (const field of requiredCommissionFields) {
+    if (product[field] === null || product[field] === undefined) {
+      context.addIssue({ code: 'custom', path: [field], message: 'Cette commission est requise pour le parcours sélectionné.' });
+    }
+  }
 });
+
+function parseOptionalFormNumber(value: unknown): number | null {
+  return value === undefined || value === null || value === '' ? null : Number(value);
+}
+
+function parseProductRequestBody(request: AuthRequest) {
+  if (!request.is('multipart/form-data')) return request.body;
+  return {
+    ...request.body,
+    price: parseOptionalFormNumber(request.body.price),
+    quickSaleMinQuantity: request.body.quickSaleMinQuantity === undefined ? 1 : Number(request.body.quickSaleMinQuantity),
+    leadCommissionAmount: parseOptionalFormNumber(request.body.leadCommissionAmount),
+    saleCommissionAmount: parseOptionalFormNumber(request.body.saleCommissionAmount),
+    fullCycleCommissionAmount: parseOptionalFormNumber(request.body.fullCycleCommissionAmount),
+  };
+}
+
+function productSlugBase(title: string): string {
+  return title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 200) || 'produit';
+}
+
+async function uniqueProductSlug(title: string, excludingId?: number): Promise<string> {
+  const slugBase = productSlugBase(title);
+  let suffix = 1;
+  while (true) {
+    const slug = suffix === 1 ? slugBase : `${slugBase}-${suffix}`;
+    const existing = await prisma.product.findUnique({ where: { slug }, select: { id: true } });
+    if (!existing || existing.id === excludingId) return slug;
+    suffix += 1;
+  }
+}
 
 function serializeProduct<T extends {
   id: number
@@ -108,6 +149,7 @@ export async function searchProductByReference(request: AuthRequest, response: R
       domain: true,
       sector: true,
       category: true,
+      quickSaleMinQuantity: true,
       leadCommissionAmount: true,
       saleCommissionAmount: true,
       fullCycleCommissionAmount: true,
@@ -175,14 +217,7 @@ export async function listAdminProducts(_request: Request, response: Response) {
 }
 
 export async function createProduct(request: AuthRequest, response: Response) {
-  const requestBody = request.is('multipart/form-data') ? {
-    ...request.body,
-    price: request.body.price === '' ? null : Number(request.body.price),
-    leadCommissionAmount: Number(request.body.leadCommissionAmount),
-    saleCommissionAmount: Number(request.body.saleCommissionAmount),
-    fullCycleCommissionAmount: Number(request.body.fullCycleCommissionAmount),
-  } : request.body;
-  const result = productSchema.safeParse(requestBody);
+  const result = productSchema.safeParse(parseProductRequestBody(request));
   if (!result.success) { response.status(400).json({ error: 'Informations du produit invalides', details: result.error.flatten() }); return; }
   const {
     leadCommissionAmount,
@@ -190,10 +225,8 @@ export async function createProduct(request: AuthRequest, response: Response) {
     fullCycleCommissionAmount,
     ...productInput
   } = result.data;
-  const slugBase = result.data.title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 200) || 'produit';
-  let slug = slugBase;
-  let suffix = 2;
-  while (await prisma.product.findUnique({ where: { slug }, select: { id: true } })) slug = `${slugBase}-${suffix++}`;
+  const quickSalesOnly = productInput.salesProcess === 'QUICK';
+  const slug = await uniqueProductSlug(result.data.title);
   const uploadedFiles = Array.isArray(request.files) ? request.files as ProductMediaInput[] : [];
   let persistedFiles: Awaited<ReturnType<typeof persistProductMedia>> = [];
   let product;
@@ -204,9 +237,9 @@ export async function createProduct(request: AuthRequest, response: Response) {
         data: {
           ...productInput,
           price: productInput.price === null ? null : BigInt(productInput.price),
-          leadCommissionAmount: BigInt(leadCommissionAmount),
-          saleCommissionAmount: BigInt(saleCommissionAmount),
-          fullCycleCommissionAmount: BigInt(fullCycleCommissionAmount),
+          leadCommissionAmount: quickSalesOnly || leadCommissionAmount === null || leadCommissionAmount === undefined ? null : BigInt(leadCommissionAmount),
+          saleCommissionAmount: quickSalesOnly || saleCommissionAmount === null || saleCommissionAmount === undefined ? null : BigInt(saleCommissionAmount),
+          fullCycleCommissionAmount: fullCycleCommissionAmount === null || fullCycleCommissionAmount === undefined ? null : BigInt(fullCycleCommissionAmount),
           slug,
           createdBy: request.user!.id,
           publishedAt: result.data.status === 'PUBLIE' ? new Date() : null,
@@ -238,6 +271,94 @@ export async function createProduct(request: AuthRequest, response: Response) {
   }
   if (product.status === 'PUBLIE') await notifyAgents(product.id, product.title, product.createdBy);
   response.status(201).json({ data: serializeProduct(product) });
+}
+
+export async function updateProduct(request: AuthRequest, response: Response) {
+  const id = Number(request.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) {
+    response.status(400).json({ error: 'Identifiant de produit invalide.' });
+    return;
+  }
+  const result = productSchema.safeParse(parseProductRequestBody(request));
+  if (!result.success) {
+    response.status(400).json({ error: 'Informations du produit invalides', details: result.error.flatten() });
+    return;
+  }
+  const existing = await prisma.product.findUnique({ where: { id }, select: { id: true, slug: true, title: true } });
+  if (!existing) {
+    response.status(404).json({ error: 'Produit introuvable.' });
+    return;
+  }
+
+  const {
+    status: _status,
+    price,
+    leadCommissionAmount,
+    saleCommissionAmount,
+    fullCycleCommissionAmount,
+    ...productInput
+  } = result.data;
+  const quickSalesOnly = productInput.salesProcess === 'QUICK';
+  const slug = result.data.title === existing.title
+    ? existing.slug
+    : await uniqueProductSlug(result.data.title, id);
+  const uploadedFiles = Array.isArray(request.files) ? request.files as ProductMediaInput[] : [];
+  let persistedFiles: Awaited<ReturnType<typeof persistProductMedia>> = [];
+  try {
+    persistedFiles = await persistProductMedia(uploadedFiles);
+    const outcome = await prisma.$transaction(async (transaction) => {
+      await transaction.$queryRaw`SELECT id FROM products WHERE id = ${id} FOR UPDATE`;
+      const lockedProduct = await transaction.product.findUnique({ where: { id }, select: { id: true } });
+      if (!lockedProduct) return { ok: false as const, statusCode: 404 as const, error: 'Produit introuvable.' };
+
+      const existingMediaCount = await transaction.productFile.count({ where: { productId: id } });
+      if (existingMediaCount + persistedFiles.length > MAX_PRODUCT_MEDIA_FILES) {
+        return { ok: false as const, statusCode: 400 as const, error: `Une offre ne peut pas contenir plus de ${MAX_PRODUCT_MEDIA_FILES} fichiers média.` };
+      }
+
+      await transaction.product.update({
+        where: { id },
+        data: {
+          ...productInput,
+          price: price === null ? null : BigInt(price),
+          leadCommissionAmount: quickSalesOnly || leadCommissionAmount === null || leadCommissionAmount === undefined ? null : BigInt(leadCommissionAmount),
+          saleCommissionAmount: quickSalesOnly || saleCommissionAmount === null || saleCommissionAmount === undefined ? null : BigInt(saleCommissionAmount),
+          fullCycleCommissionAmount: fullCycleCommissionAmount === null || fullCycleCommissionAmount === undefined ? null : BigInt(fullCycleCommissionAmount),
+          slug,
+        },
+      });
+      if (persistedFiles.length) {
+        await transaction.productFile.createMany({
+          data: persistedFiles.map(({ fileUrl, fileName }) => ({ productId: id, fileUrl, fileName })),
+        });
+      }
+      const product = await transaction.product.findUniqueOrThrow({
+        where: { id },
+        include: { files: { orderBy: { id: 'asc' } } },
+      });
+      return { ok: true as const, product };
+    });
+
+    if (!outcome.ok) {
+      await removePersistedProductMedia(persistedFiles);
+      response.status(outcome.statusCode).json({ error: outcome.error });
+      return;
+    }
+    response.json({ data: serializeProduct(outcome.product) });
+  } catch (error) {
+    if (persistedFiles.length) {
+      try {
+        await removePersistedProductMedia(persistedFiles);
+      } catch (cleanupError) {
+        console.error('Failed to clean up product media after product update failed:', cleanupError);
+      }
+    }
+    if (error instanceof ProductMediaValidationError) {
+      response.status(400).json({ error: error.message });
+      return;
+    }
+    throw error;
+  }
 }
 
 export async function updateProductStatus(request: AuthRequest, response: Response) {

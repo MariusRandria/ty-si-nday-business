@@ -784,6 +784,8 @@ body[data-portal='agent'] .auth-audience button:last-child, body[data-portal='ad
 .admin-product-commission-heading p { margin: 0; color: var(--color-text-muted); font-size: 11px; }
 .admin-product-commission-heading > span { flex: 0 0 auto; padding: 6px 9px; border: 1px solid color-mix(in srgb, var(--admin-product-accent) 22%, var(--color-border)); border-radius: 20px; background: color-mix(in srgb, var(--admin-product-accent) 8%, var(--color-bg)); color: var(--admin-product-accent); font-size: 9px; font-weight: 750; letter-spacing: .04em; }
 .admin-product-commissions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.admin-product-commissions.is-quick-only { grid-template-columns: minmax(0, 1fr); }
+.admin-product-commissions.is-quick-only > label { max-width: 440px; }
 .admin-product-commissions > label { position: relative; align-content: space-between; min-height: 134px; padding: 15px; overflow: hidden; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-bg); box-shadow: var(--shadow-soft); }
 .admin-product-commissions > label::before { position: absolute; inset: 0 0 auto; height: 3px; background: var(--color-primary-violet); content: ''; }
 .admin-product-commissions > label:nth-child(2)::before { background: var(--color-primary-blue); }
@@ -808,6 +810,7 @@ body[data-portal='agent'] .auth-audience button:last-child, body[data-portal='ad
 .admin-product-media-picker small { color: var(--color-text-muted); font-size: 10px; font-weight: 500; line-height: 1.4; }
 .admin-product-media-picker-action { flex: 0 0 auto; padding: 7px 10px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); color: var(--admin-product-accent); font-size: 10px; font-weight: 750; }
 .admin-product-media-guidance { display: flex; justify-content: space-between; gap: 12px; margin: 9px 1px 12px; color: var(--color-text-muted); font-size: 10px; line-height: 1.5; }
+.admin-product-existing-media { margin: 12px 1px 0; color: var(--color-text-muted); font-size: 11px; line-height: 1.5; }
 .admin-product-media-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 9px; }
 .admin-product-media-item { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px; border: 1px solid var(--color-border); border-radius: 11px; background: var(--color-bg-soft); }
 .admin-product-media-preview { position: relative; display: grid; width: 54px; height: 54px; flex: 0 0 54px; overflow: hidden; place-items: center; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); color: var(--admin-product-accent); }
@@ -1170,4 +1173,4 @@ body[data-portal='agent'] .auth-audience button:last-child, body[data-portal='ad
 .nav-item > .collaboration-pending-badge { width: auto; min-width: 22px; min-height: 22px; padding: 0 .35rem; border-radius: 999px; background: #b91c1c; color: #fff; font-size: .72rem; line-height: 1; text-align: center; }
 .mobile-bottom-icon { position: relative; }
 .mobile-request-badge { position: absolute; top: -7px; right: -12px; display: inline-grid; min-width: 20px; height: 20px; place-items: center; padding: 0 .28rem; border: 2px solid var(--color-bg); border-radius: 999px; background: #b91c1c; color: #fff; font-size: 9px; font-weight: 750; line-height: 1; }
-@media (max-width: 700px) { .mobile-bottom-nav-agent .mobile-bottom-nav-inner { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .mobile-bottom-nav-agent .mobile-bottom-nav-inner { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

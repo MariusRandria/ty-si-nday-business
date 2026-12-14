@@ -474,6 +474,7 @@ model Product {
   id             Int           @id @default(autoincrement())
   type           ProductType   @default(SERVICE) @map("type")
   salesProcess   ProductSalesProcess @default(ACCOMPANIED) @map("sales_process")
+  quickSaleMinQuantity Int     @default(1) @map("quick_sale_min_quantity")
   title          String        @db.VarChar(200)
   slug           String        @unique @db.VarChar(220)
   description    String        @db.Text

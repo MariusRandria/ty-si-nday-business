@@ -7,6 +7,7 @@ import api, {
   type CollaborationClosingReport,
 } from '../api/client'
 import { useI18n } from '../i18n'
+import { getIntlLocale, type Language } from '../utils/locale'
 import { StatusBadge } from '../components/collaboration/StatusBadge'
 import { formatAntananarivoDate } from '../utils/collaboration-ui'
 import {
@@ -37,9 +38,9 @@ function friendlyError(error: unknown, fallback: string): string {
   return error.message || fallback
 }
 
-function fileSize(size: number, language: 'fr' | 'en'): string {
-  const value = (size / 1024 / 1024).toLocaleString(language === 'en' ? 'en-US' : 'fr-FR', { maximumFractionDigits: 1 })
-  return `${value} ${language === 'en' ? 'MB' : 'Mo'}`
+function fileSize(size: number, language: Language): string {
+  const value = (size / 1024 / 1024).toLocaleString(getIntlLocale(language), { maximumFractionDigits: 1 })
+  return `${value} ${language === 'fr' ? 'Mo' : 'MB'}`
 }
 
 export default function CollaborationClosingReportPage({ dealId, dealStatus, onBack, onDeclareLost }: Props) {
@@ -239,7 +240,7 @@ export default function CollaborationClosingReportPage({ dealId, dealStatus, onB
           {!isLocked && (
             <div className="collaboration-report-autosave" aria-live="polite">
               {draftError ? <span className="collaboration-error">{t(draftError)}</span>
-                : draftSavedAt ? <span>{t('Brouillon enregistré à')} {new Intl.DateTimeFormat(language === 'en' ? 'en-US' : 'fr-FR', { timeZone: 'Indian/Antananarivo', hour: '2-digit', minute: '2-digit' }).format(draftSavedAt)}.</span>
+                : draftSavedAt ? <span>{t('Brouillon enregistré à')} {new Intl.DateTimeFormat(getIntlLocale(language), { timeZone: 'Indian/Antananarivo', hour: '2-digit', minute: '2-digit' }).format(draftSavedAt)}.</span>
                   : <span>{t('Le brouillon est enregistré automatiquement.')}</span>}
             </div>
           )}
