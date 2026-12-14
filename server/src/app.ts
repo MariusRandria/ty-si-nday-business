@@ -21,6 +21,7 @@ import { collaborationAdminRouter } from './modules/collaboration/collaboration.
 import { collaborationClosingRouter, collaborationPublicRouter } from './modules/collaboration/collaboration.closing.routes.js';
 import { collaborationAdminCommissionsRouter, collaborationCommissionsRouter } from './modules/collaboration/collaboration.commissions.routes.js';
 import { collaborationAuditAdminRouter } from './modules/collaboration/collaboration.audit.routes.js';
+import { quickSalesRouter } from './modules/quick-sales/quick-sales.routes.js';
 
 export function createApp() {
   const app = express();
@@ -38,6 +39,7 @@ export function createApp() {
   app.use('/api/auth', authRouter);
   app.use('/api/public/applications', applicationRouter);
   app.use('/api/products', productRouter);
+  app.use('/api/quick-sales', requireAuth, quickSalesRouter);
   app.use('/api/marketplace', requireAuth, marketplaceRouter);
   app.use('/api/collaboration/public', collaborationPublicRouter);
   app.use('/api/reports', requireAuth, reportRouter);

@@ -5,6 +5,7 @@ import {
   listProducts,
   registerProductView,
   removeProductReaction,
+  searchProductByReference,
   updateProductReaction,
 } from './product.controller.js';
 
@@ -17,6 +18,7 @@ productRouter.use((request: AuthRequest, response: Response, next: NextFunction)
   }
   next();
 });
+productRouter.get('/search', searchProductByReference);
 productRouter.get('/', listProducts);
 productRouter.post('/:id/view', registerProductView);
 productRouter.put('/:id/reaction', updateProductReaction);

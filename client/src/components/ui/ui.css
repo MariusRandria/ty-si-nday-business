@@ -308,6 +308,57 @@
 .ui-modal-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-6); border-bottom: 1px solid var(--color-border); }
 .ui-modal-body { padding: var(--space-6); }
 .ui-modal-footer { display: flex; justify-content: flex-end; gap: var(--space-3); padding: var(--space-6); border-top: 1px solid var(--color-border); }
+.ui-modal.logout-confirm-dialog {
+  width: min(100%, 440px);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-24);
+  box-shadow: 0 28px 80px rgba(16, 24, 40, .24);
+}
+.logout-confirm-dialog .ui-modal-header {
+  padding: 22px 24px 10px;
+  border-bottom: 0;
+}
+.logout-confirm-dialog .ui-modal-header h2 {
+  margin: 0;
+  color: var(--color-text-dark);
+  font-size: 1.25rem;
+  font-weight: 750;
+  letter-spacing: -.025em;
+}
+.logout-confirm-dialog .ui-modal-body {
+  padding: 0 24px 18px;
+}
+.logout-confirm-content {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.logout-confirm-content > span {
+  display: grid;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--color-info-soft);
+  color: var(--color-primary-violet);
+}
+.logout-confirm-content p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: .9rem;
+  line-height: 1.55;
+}
+.logout-confirm-dialog .ui-modal-footer {
+  gap: 10px;
+  padding: 0 24px 22px;
+  border-top: 0;
+}
+.logout-confirm-dialog .ui-modal-footer .ui-button {
+  min-width: 104px;
+  border-radius: var(--radius-12);
+}
 
 .ui-table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--color-border); border-radius: var(--radius-16); background: var(--color-bg); }
 .ui-table { width: 100%; border-collapse: collapse; }

@@ -4,12 +4,16 @@ import { notify } from '../../utils/toast'
 import { confirmAction } from '../../utils/confirmation'
 import { LoadingState } from '../../components/ui/LoadingState'
 import { Modal } from '../../components/ui/Modal'
-import { FileText, ImagePlus, Package, Plus, Video, X } from 'lucide-react'
+import { CatalogSelect } from '../../components/ui/CatalogSelect'
+import { FileText, ImagePlus, Package, Plus, Trash2, Video, X } from 'lucide-react'
+import { CATEGORY_OPTIONS, getCatalogSelectOptions, SECTOR_OPTIONS } from '../../constants/catalog-options'
 
 const MAX_MEDIA_FILES = 6
 const MAX_MEDIA_FILE_SIZE = 20 * 1024 * 1024
 
 const initialForm: {
+  type: 'SERVICE' | 'PRODUCT'
+  salesProcess: 'ACCOMPANIED' | 'QUICK' | 'BOTH'
   title: string
   description: string
   targetAudience: string
@@ -24,6 +28,8 @@ const initialForm: {
   fullCycleCommissionAmount: string
   status: 'BROUILLON' | 'PUBLIE'
 } = {
+  type: 'SERVICE',
+  salesProcess: 'ACCOMPANIED',
   title: '',
   description: '',
   targetAudience: '',
@@ -144,6 +150,25 @@ export default function AdminProductsPage() {
     finally { setBusyProductId(null) }
   }
 
+  async function deleteProduct(product: AdminProduct) {
+    if (busyProductId !== null) return
+    const confirmed = await confirmAction({
+      title: 'Supprimer cette offre ?',
+      message: 'Cette offre sera supprimée si aucun rapport ne lui est lié. Les offres liées à des rapports doivent être archivées afin de préserver leur historique.',
+      confirmLabel: 'Supprimer',
+      destructive: true,
+    })
+    if (!confirmed) return
+    setBusyProductId(product.id)
+    try {
+      await api.deleteAdminProduct(product.id)
+      setProducts((current) => current.filter((item) => item.id !== product.id))
+      notify('Offre supprimée.', 'success')
+    } catch (caught) {
+      notify(caught instanceof Error ? caught.message : 'Impossible de supprimer cette offre.', 'error')
+    } finally { setBusyProductId(null) }
+  }
+
   const counts = {
     PUBLIE: products.filter((product) => product.status === 'PUBLIE').length,
     BROUILLON: products.filter((product) => product.status === 'BROUILLON').length,
@@ -152,11 +177,11 @@ export default function AdminProductsPage() {
   const visibleProducts = products.filter((product) => (filter === 'TOUS' || product.status === filter) && product.title.toLowerCase().includes(query.toLowerCase()))
 
   return <div className="admin-products-page">
-    <section className="page-heading admin-catalog-heading"><div><p className="eyebrow">OFFRE COMMERCIALE</p><h1>Catalogue produits</h1><p className="intro">Gérez les offres visibles par les agents et suivez leur statut de publication.</p></div><div className="admin-catalog-heading-actions"><span className="catalog-total">{products.length} produit{products.length === 1 ? '' : 's'}</span><button type="button" className="primary-button admin-catalog-create-button" onClick={openCreateModal}><Plus size={17} aria-hidden="true" />Nouvelle offre</button></div></section>
+    <section className="page-heading admin-catalog-heading"><div><p className="eyebrow">OFFRES DU CATALOGUE</p><h1>Catalogue produits</h1><p className="intro">Créez les offres que les agents présenteront à leurs clients, puis publiez-les quand elles sont prêtes.</p></div><div className="admin-catalog-heading-actions"><span className="catalog-total">{products.length} produit{products.length === 1 ? '' : 's'}</span><button type="button" className="primary-button admin-catalog-create-button" onClick={openCreateModal}><Plus size={17} aria-hidden="true" />Nouvelle offre</button></div></section>
     <section className="admin-catalog-stats" aria-label="Résumé du catalogue"><article><span>Publiés</span><strong>{counts.PUBLIE}</strong></article><article><span>Brouillons</span><strong>{counts.BROUILLON}</strong></article><article><span>Archivés</span><strong>{counts.ARCHIVE}</strong></article></section>
     <section className="panel admin-table-panel admin-catalog-list"><div className="panel-heading"><div><span className="section-kicker">CATALOGUE</span><h2>Produits</h2></div><button className="outline-button" onClick={() => { setLoading(true); loadProducts() }}>Actualiser</button></div>
       <div className="filter-row admin-catalog-filters">{['TOUS', 'PUBLIE', 'BROUILLON', 'ARCHIVE'].map((status) => <button key={status} type="button" className={`filter ${filter === status ? 'active' : ''}`} onClick={() => setFilter(status)}>{status === 'TOUS' ? 'Tous' : status.toLowerCase()} <b>{status === 'TOUS' ? products.length : counts[status as keyof typeof counts]}</b></button>)}<input className="catalog-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher un produit" /></div>
-      {loading ? <LoadingState label="Chargement du catalogue…" variant="table" /> : products.length === 0 ? <div className="empty-state">Aucune offre pour le moment. Utilisez « Nouvelle offre » pour ajouter la première.</div> : visibleProducts.length === 0 ? <div className="empty-state">Aucun produit ne correspond à ces filtres.</div> : <table><thead><tr><th>PRODUIT</th><th>PRIX ET COMMISSIONS</th><th>PUBLIC CIBLE</th><th>STATUT</th><th>ACTION</th></tr></thead><tbody>{visibleProducts.map((product) => <tr key={product.id}><td><strong>{product.title}</strong><small className="table-subtext">{product.description}</small></td><td><strong>{product.priceMode === 'FIXED' && product.price !== null ? `${Number(product.price).toLocaleString('fr-FR')} Ar` : 'Sur devis'}</strong><small className="table-subtext">Lead {product.leadCommissionAmount ? Number(product.leadCommissionAmount).toLocaleString('fr-FR') : '—'} · Vente {product.saleCommissionAmount ? Number(product.saleCommissionAmount).toLocaleString('fr-FR') : '—'} · Cycle complet {product.fullCycleCommissionAmount ? Number(product.fullCycleCommissionAmount).toLocaleString('fr-FR') : '—'} Ar</small></td><td>{product.targetAudience}</td><td><span className={`status ${product.status.toLowerCase()}`}>{product.status.toLowerCase()}</span></td><td><div className="action-group">{product.status !== 'PUBLIE' && <button className="approve-button" disabled={busyProductId !== null} onClick={() => void changeStatus(product, 'PUBLIE')}>{busyProductId === product.id ? 'Publication…' : 'Publier'}</button>}{product.status === 'PUBLIE' && <button className="reject-button" disabled={busyProductId !== null} onClick={() => void changeStatus(product, 'ARCHIVE')}>{busyProductId === product.id ? 'Archivage…' : 'Archiver'}</button>}{product.status === 'ARCHIVE' && <button className="outline-button compact" disabled={busyProductId !== null} onClick={() => void changeStatus(product, 'BROUILLON')}>{busyProductId === product.id ? 'Réactivation…' : 'Réactiver en brouillon'}</button>}</div></td></tr>)}</tbody></table>}
+      {loading ? <LoadingState label="Chargement du catalogue…" variant="table" /> : products.length === 0 ? <div className="empty-state">Aucune offre pour le moment. Utilisez « Nouvelle offre » pour ajouter la première.</div> : visibleProducts.length === 0 ? <div className="empty-state">Aucun produit ne correspond à ces filtres.</div> : <table><thead><tr><th>PRODUIT</th><th>PRIX ET COMMISSIONS</th><th>PUBLIC CIBLE</th><th>STATUT</th><th>ACTION</th></tr></thead><tbody>{visibleProducts.map((product) => <tr key={product.id}><td><strong>{product.title}</strong><small className="table-subtext">Réf. {product.reference}</small><small className="table-subtext">{product.description}</small></td><td><strong>{product.priceMode === 'FIXED' && product.price !== null ? `${Number(product.price).toLocaleString('fr-FR')} Ar` : 'Sur devis'}</strong><small className="table-subtext">Lead {product.leadCommissionAmount ? Number(product.leadCommissionAmount).toLocaleString('fr-FR') : '—'} · Vente {product.saleCommissionAmount ? Number(product.saleCommissionAmount).toLocaleString('fr-FR') : '—'} · Cycle complet {product.fullCycleCommissionAmount ? Number(product.fullCycleCommissionAmount).toLocaleString('fr-FR') : '—'} Ar</small></td><td>{product.targetAudience}</td><td><span className={`status ${product.status.toLowerCase()}`}>{product.status.toLowerCase()}</span></td><td><div className="action-group">{product.status !== 'PUBLIE' && <button className="approve-button" disabled={busyProductId !== null} onClick={() => void changeStatus(product, 'PUBLIE')}>{busyProductId === product.id ? 'Publication…' : 'Publier'}</button>}{product.status === 'PUBLIE' && <button className="reject-button" disabled={busyProductId !== null} onClick={() => void changeStatus(product, 'ARCHIVE')}>{busyProductId === product.id ? 'Archivage…' : 'Archiver'}</button>}{product.status === 'ARCHIVE' && <button className="outline-button compact" disabled={busyProductId !== null} onClick={() => void changeStatus(product, 'BROUILLON')}>{busyProductId === product.id ? 'Réactivation…' : 'Réactiver en brouillon'}</button>}<button type="button" className="outline-button compact admin-product-delete" disabled={busyProductId !== null} onClick={() => void deleteProduct(product)}><Trash2 size={14} /> Supprimer</button></div></td></tr>)}</tbody></table>}
     </section>
     <Modal
       open={createOpen}
@@ -169,15 +194,20 @@ export default function AdminProductsPage() {
       </div>}
     >
       <form id="admin-product-create-form" className="admin-product-form" onSubmit={createProduct}>
-        <div className="admin-product-modal-intro"><span><Package size={20} aria-hidden="true" /></span><div><p className="eyebrow">NOUVELLE OFFRE</p><p>Présentez clairement votre offre aux agents et définissez leur rémunération.</p></div></div>
+        <div className="admin-product-modal-intro"><span><Package size={20} aria-hidden="true" /></span><div><p className="eyebrow">NOUVELLE OFFRE</p><p>Renseignez l’offre et les commissions qui seront versées aux agents.</p></div></div>
         {error && <div className="admin-product-modal-error" role="alert">{error}</div>}
         <section className="admin-product-form-section">
-          <header><span>01</span><div><h3>Informations de l’offre</h3><p>Les détails qui aideront les agents à comprendre et présenter le service.</p></div></header>
+          <header><span>01</span><div><h3>Informations de l’offre</h3><p>Indiquez les informations nécessaires pour la présenter aux agents.</p></div></header>
           <div className="admin-product-fields">
+            <label>Type d’offre *<select required value={form.type} onChange={(event) => setForm((current) => ({ ...current, type: event.target.value === 'PRODUCT' ? 'PRODUCT' : 'SERVICE' }))}><option value="SERVICE">Service</option><option value="PRODUCT">Produit</option></select></label>
+            <label>Parcours de vente *<select required value={form.salesProcess} onChange={(event) => setForm((current) => {
+              const salesProcess = event.target.value as typeof current.salesProcess
+              return { ...current, salesProcess, ...(salesProcess === 'ACCOMPANIED' ? {} : { priceMode: 'FIXED' as const }) }
+            })}><option value="ACCOMPANIED">Accompagnée — prospects et rapports</option><option value="QUICK">Rapide — commande gérée par l’administration</option><option value="BOTH">Les deux parcours</option></select></label>
             <label className="field-full">Nom du produit ou service *<input required minLength={2} maxLength={200} value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} placeholder="Ex. Digitalisation d’entreprise" /></label>
             <label>Domaine *<input required minLength={2} maxLength={100} value={form.domain} onChange={(event) => setForm((current) => ({ ...current, domain: event.target.value }))} placeholder="Ex. Technologies" /></label>
-            <label>Secteur *<input required minLength={2} maxLength={100} value={form.sector} onChange={(event) => setForm((current) => ({ ...current, sector: event.target.value }))} placeholder="Ex. Services numériques" /></label>
-            <label>Catégorie *<input required minLength={2} maxLength={100} value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))} placeholder="Ex. Transformation digitale" /></label>
+            <label>Secteur *<CatalogSelect options={getCatalogSelectOptions(SECTOR_OPTIONS, form.sector)} value={form.sector} onChange={(sector) => setForm((current) => ({ ...current, sector }))} placeholder="Choisir ou rechercher un secteur" /></label>
+            <label>Catégorie *<CatalogSelect options={getCatalogSelectOptions(CATEGORY_OPTIONS, form.category)} value={form.category} onChange={(category) => setForm((current) => ({ ...current, category }))} placeholder="Choisir ou rechercher une catégorie" /></label>
             <label>Public cible *<input required value={form.targetAudience} onChange={(event) => setForm((current) => ({ ...current, targetAudience: event.target.value }))} placeholder="Ex. PME, grandes entreprises…" /></label>
             <label className="field-full">Description *<textarea required minLength={10} value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} placeholder="Présentez l’offre, ses bénéfices et les besoins auxquels elle répond." /></label>
             <label className="field-full">Argumentaire commercial *<textarea required minLength={5} value={form.salesPitch} onChange={(event) => setForm((current) => ({ ...current, salesPitch: event.target.value }))} placeholder="Les points clés à présenter lors d’un échange avec un prospect." /></label>
@@ -187,7 +217,7 @@ export default function AdminProductsPage() {
           <header><span>02</span><div><h3>Prix et rémunération</h3><p>Définissez le tarif client et les commissions fixes associées à cette offre.</p></div></header>
           <fieldset className="admin-product-price-mode"><legend>Tarification client *</legend><div className="admin-product-price-options">
             <label className={form.priceMode === 'FIXED' ? 'is-selected' : ''}><input type="radio" name="product-price-mode" checked={form.priceMode === 'FIXED'} onChange={() => setForm((current) => ({ ...current, priceMode: 'FIXED' }))} /><span><strong>Prix fixe</strong><small>Le tarif est connu à l’avance.</small></span></label>
-            <label className={form.priceMode === 'QUOTE' ? 'is-selected' : ''}><input type="radio" name="product-price-mode" checked={form.priceMode === 'QUOTE'} onChange={() => setForm((current) => ({ ...current, priceMode: 'QUOTE', price: '' }))} /><span><strong>Sur devis</strong><small>Le tarif dépend du besoin client.</small></span></label>
+            <label className={form.priceMode === 'QUOTE' ? 'is-selected' : ''}><input type="radio" name="product-price-mode" disabled={form.salesProcess !== 'ACCOMPANIED'} checked={form.priceMode === 'QUOTE'} onChange={() => setForm((current) => ({ ...current, priceMode: 'QUOTE', price: '' }))} /><span><strong>Sur devis</strong><small>{form.salesProcess === 'ACCOMPANIED' ? 'Le tarif dépend du besoin client.' : 'Disponible uniquement pour le parcours accompagné.'}</small></span></label>
           </div></fieldset>
           {form.priceMode === 'FIXED' && <label className="admin-product-fixed-price">Prix de vente *<span className="admin-product-input-unit"><input required type="number" min="1" step="1" value={form.price} onChange={(event) => setForm((current) => ({ ...current, price: event.target.value }))} placeholder="Ex. 150000" /><b>Ar</b></span></label>}
           <div className="admin-product-commission-heading"><div><h4>Commissions par type de collaboration</h4><p>Montants versés à l’agent selon le travail réalisé.</p></div><span>RÉMUNÉRATION FIXE · AR</span></div>

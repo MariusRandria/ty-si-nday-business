@@ -3,7 +3,7 @@ import type { View } from '../../types/report'
 import { notify } from '../../utils/toast'
 import { confirmAction } from '../../utils/confirmation'
 import api, { type SessionUser } from '../../api/client'
-import { BadgeCheck, BarChart3, ChevronRight, ClipboardList, Grid2X2, Inbox, MessagesSquare, WalletCards, UserRound, LogOut, X, MapPinned, BriefcaseBusiness, Settings, ShoppingBag } from 'lucide-react'
+import { BadgeCheck, BarChart3, ChevronRight, ClipboardList, Grid2X2, MessagesSquare, WalletCards, UserRound, LogOut, X, MapPinned, BriefcaseBusiness, Settings, ShoppingBag, ShoppingCart } from 'lucide-react'
 import { useI18n } from '../../i18n'
 import { SubscriberBadge } from '../ui/SubscriberBadge'
 
@@ -13,9 +13,9 @@ const navItems: { id: View; label: string; icon: typeof BarChart3 }[] = [
   { id: 'collaboration-home', label: 'Mes prospects', icon: MapPinned },
   { id: 'collaboration-closer-prospects', label: 'Prospects disponibles', icon: MapPinned },
   { id: 'collaboration-closer-accesses', label: 'Mes accès', icon: BriefcaseBusiness },
-  { id: 'collaboration-requests', label: 'Demandes d’accès', icon: Inbox },
   { id: 'reports', label: 'Mes rapports', icon: ClipboardList },
   { id: 'products', label: 'Catalogue produits', icon: Grid2X2 },
+  { id: 'quick-sales', label: 'Ventes rapides', icon: ShoppingCart },
   { id: 'marketplace', label: 'Marketplace', icon: ShoppingBag },
   { id: 'prospects', label: 'Contacts prospects', icon: MapPinned },
   { id: 'subscription', label: 'Badge abonné', icon: BadgeCheck },
@@ -23,9 +23,9 @@ const navItems: { id: View; label: string; icon: typeof BarChart3 }[] = [
   { id: 'commissions', label: 'Mes commissions', icon: WalletCards },
 ]
 const desktopShortcutItems = new Set<View>(['collaboration-home', 'reports', 'products', 'messages'])
-const mobileShortcutItems = new Set<View>(['collaboration-home', 'collaboration-closer-accesses', 'collaboration-requests', 'reports', 'commissions', 'community', 'messages'])
+const mobileShortcutItems = new Set<View>(['collaboration-home', 'collaboration-closer-accesses', 'reports', 'commissions', 'community', 'messages'])
 
-export default function Sidebar({ view, onNavigate, mobileOpen, onMobileClose, user, pendingRequestCount = 0 }: { view: View; onNavigate: (view: View) => void; mobileOpen: boolean; onMobileClose: () => void; user: SessionUser; pendingRequestCount?: number }) {
+export default function Sidebar({ view, onNavigate, mobileOpen, onMobileClose, user }: { view: View; onNavigate: (view: View) => void; mobileOpen: boolean; onMobileClose: () => void; user: SessionUser }) {
   const { t } = useI18n()
   const [isSubscriber, setIsSubscriber] = useState(false)
   const fullName = [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ') || user.email
@@ -48,7 +48,7 @@ export default function Sidebar({ view, onNavigate, mobileOpen, onMobileClose, u
   }, [user.id])
 
   async function logout() {
-    const confirmed = await confirmAction({ title: t('Se déconnecter ?'), message: t('Votre session agent sera fermée sur cet appareil.'), confirmLabel: t('Se déconnecter') })
+    const confirmed = await confirmAction({ title: t('Se déconnecter ?'), message: t('Votre session agent sera fermée sur cet appareil.'), confirmLabel: t('Se déconnecter'), className: 'logout-confirm-dialog' })
     if (!confirmed) return
     window.localStorage.removeItem('innovcom-token')
     window.localStorage.removeItem('innovcom-user')
@@ -73,17 +73,13 @@ export default function Sidebar({ view, onNavigate, mobileOpen, onMobileClose, u
         <span className="nav-caption">{t('ESPACE AGENT')}</span>
         {navItems.map(({ id, label, icon: Icon }) => {
           const active = view === id
+            || (id === 'marketplace' && view === 'marketplace-cart')
             || (id === 'collaboration-home' && view === 'collaboration-detail')
             || (id === 'collaboration-closer-prospects' && view === 'collaboration-closer-prospects')
             || (id === 'collaboration-closer-accesses' && ['collaboration-closer-accesses', 'collaboration-closing-report', 'collaboration-lost'].includes(view))
           return (
             <button key={id} className={`nav-item${active ? ' active' : ''}${desktopShortcutItems.has(id) ? ' nav-item-desktop-shortcut' : ''}${mobileShortcutItems.has(id) ? ' nav-item-mobile-shortcut' : ''}`} aria-current={active ? 'page' : undefined} onClick={() => onNavigate(id)}>
               <Icon size={19} strokeWidth={1.7} />{t(label)}
-              {id === 'collaboration-requests' && pendingRequestCount > 0 && (
-                <span className="nav-badge collaboration-pending-badge" aria-label={`${pendingRequestCount >= 200 ? 'Au moins 200' : pendingRequestCount} demandes en attente`}>
-                  {pendingRequestCount >= 200 ? '200+' : pendingRequestCount}
-                </span>
-              )}
             </button>
           )
         })}

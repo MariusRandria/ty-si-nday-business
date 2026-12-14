@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react'
-import { ShieldCheck } from 'lucide-react'
+import { useCallback, useState, type InputHTMLAttributes } from 'react'
+import { LockKeyhole, Mail, MapPin, Phone, ShieldCheck, UserRound, type LucideIcon } from 'lucide-react'
 import api, { type SessionUser } from '../api/client'
 import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
@@ -11,9 +11,21 @@ import './auth-brand.css'
 
 type Props = { onLogin: (token: string, user: SessionUser) => boolean; portal: 'agent' | 'admin' }
 
+type AuthInputProps = InputHTMLAttributes<HTMLInputElement> & { label: string; icon: LucideIcon }
+
+function AuthInput({ icon: Icon, ...props }: AuthInputProps) {
+  return (
+    <div className="auth-input-wrap">
+      <Icon size={16} aria-hidden="true" />
+      <Input {...props} />
+    </div>
+  )
+}
+
 export default function AuthPage({ onLogin, portal }: Props) {
   const [audience, setAudience] = useState<'agent' | 'admin'>(portal)
   const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [forgotPassword, setForgotPassword] = useState(false)
   const [form, setForm] = useState({ email: '', password: '', firstName: '', lastName: '', phone: '', city: '', consent: false })
   const [consentTouched, setConsentTouched] = useState(false)
   const [error, setError] = useState('')
@@ -38,7 +50,9 @@ export default function AuthPage({ onLogin, portal }: Props) {
     setMessage('')
     setLoading(true)
     try {
-      if (mode === 'login') {
+      if (mode === 'login' && forgotPassword) {
+        setMessage(await api.requestPasswordReset(form.email.trim()))
+      } else if (mode === 'login') {
         const result = await api.login(form.email, form.password)
         if (!onLogin(result.token, result.user)) throw new Error(portal === 'admin' ? 'Ce compte n’a pas les droits administrateur.' : 'Connectez-vous avec un compte agent sur ce portail.')
       } else if (pendingRegistrationEmail) {
@@ -146,35 +160,39 @@ export default function AuthPage({ onLogin, portal }: Props) {
     <main className={`auth-shell auth-login-page auth-${audience} auth-mode-${mode}`}>
       <section className="auth-visual" aria-hidden="true">
         <div className="auth-visual-copy">
-          <span className="auth-visual-eyebrow">La communauté Ty Sy Nday</span>
-          <h1 className="auth-visual-title">Partagez, échangez, <span>grandissez ensemble.</span></h1>
-          <p className="auth-visual-description">Un réseau professionnel pour faire avancer vos projets.</p>
+          <span className="auth-visual-eyebrow">Ty Sy Nday Business</span>
+          <h1 className="auth-visual-title">Votre activité, <span>au même endroit.</span></h1>
+          <p className="auth-visual-description">Suivez vos dossiers, vos commissions et vos échanges avec le réseau.</p>
         </div>
-        <div className="auth-visual-artt">
+        <div className="auth-visual-art">
           <img className="auth-visual-image" src={loginImage} alt="" />
         </div>
       </section>
       <section className="auth-panel">
         <div className="auth-card">
           <div className="auth-audience" role="tablist" aria-label="Choisir le portail">
-            <button type="button" role="tab" aria-selected={audience === 'agent'} className={audience === 'agent' ? 'active' : ''} onClick={() => { setAudience('agent'); setMode('login'); restartRegistration() }}>Espace agent</button>
-            <button type="button" role="tab" aria-selected={audience === 'admin'} className={audience === 'admin' ? 'active' : ''} onClick={() => { setAudience('admin'); setMode('login'); restartRegistration() }}>Administration</button>
+            <button type="button" role="tab" aria-selected={audience === 'agent'} className={audience === 'agent' ? 'active' : ''} onClick={() => { setAudience('agent'); setMode('login'); setForgotPassword(false); restartRegistration() }}>Espace agent</button>
+            <button type="button" role="tab" aria-selected={audience === 'admin'} className={audience === 'admin' ? 'active' : ''} onClick={() => { setAudience('admin'); setMode('login'); setForgotPassword(false); restartRegistration() }}>Administration</button>
           </div>
-          {audience === 'agent' && <div className="auth-tabs" role="tablist" aria-label="Connexion ou inscription"><button type="button" role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setRegistrationStep(1) }}>Connexion</button><button type="button" role="tab" aria-selected={mode === 'register'} className={mode === 'register' ? 'active' : ''} onClick={() => { setMode('register'); setRegistrationStep(1) }}>Inscription agent</button></div>}
-          <span className="auth-kicker">{audience === 'admin' ? 'Accès administrateur' : mode === 'login' ? 'Espace sécurisé' : pendingRegistrationEmail ? 'Vérifier votre adresse email' : `Inscription · étape ${registrationStep} sur 2`}</span>
-          <h2>{audience === 'admin' ? 'Administration' : mode === 'login' ? 'Ravi de vous revoir' : pendingRegistrationEmail ? 'Confirmez votre email' : registrationStep === 1 ? 'Vos informations' : 'Sécurisez votre compte'}</h2>
-          <p className="auth-intro">{audience === 'admin' ? 'Réservé aux administrateurs autorisés.' : mode === 'login' ? 'Connectez-vous à votre espace professionnel.' : pendingRegistrationEmail ? `Saisissez le code à 6 chiffres envoyé à ${pendingRegistrationEmail}.` : registrationStep === 1 ? 'Renseignez vos coordonnées pour commencer.' : 'Ajoutez votre email et choisissez un mot de passe.'}</p>
+          <span className="auth-kicker">{forgotPassword ? 'Récupération du compte' : audience === 'admin' ? 'Accès administrateur' : mode === 'login' ? 'Espace sécurisé' : pendingRegistrationEmail ? 'Vérifier votre adresse email' : `Inscription · étape ${registrationStep} sur 2`}</span>
+          <h2>{forgotPassword ? 'Mot de passe oublié' : audience === 'admin' ? 'Administration' : mode === 'login' ? 'Se connecter à TY SY NDAY' : pendingRegistrationEmail ? 'Confirmez votre email' : 'Créer un compte'}</h2>
+          <p className="auth-intro">{forgotPassword ? 'Saisissez votre adresse email. Si un compte actif y est associé, vous recevrez un lien de réinitialisation.' : audience === 'admin' ? 'Réservé aux administrateurs autorisés.' : mode === 'login' ? 'Bon retour parmi nous' : pendingRegistrationEmail ? `Saisissez le code à 6 chiffres envoyé à ${pendingRegistrationEmail}.` : registrationStep === 1 ? 'Renseignez vos coordonnées pour commencer.' : 'Ajoutez votre email et choisissez un mot de passe.'}</p>
           <form onSubmit={submit}>
-            {mode === 'register' && audience === 'agent' && !pendingRegistrationEmail ? <>
+            {mode === 'login' && forgotPassword ? <>
+              <AuthInput icon={Mail} name="email" type="email" label="Adresse email" placeholder="Adresse email" autoComplete="email" value={form.email} onChange={(event) => update('email', event.target.value)} required />
+              {error && <Alert tone="error">{error}</Alert>}
+              {message && <Alert tone="success">{message}</Alert>}
+              <Button type="submit" loading={loading} className="auth-submit">Envoyer le lien</Button>
+            </> : mode === 'register' && audience === 'agent' && !pendingRegistrationEmail ? <>
               {registrationStep === 1 ? <>
-                <div className="auth-row"><Input name="firstName" label="Prénom" value={form.firstName} onChange={(event) => update('firstName', event.target.value)} required /><Input name="lastName" label="Nom" value={form.lastName} onChange={(event) => update('lastName', event.target.value)} required /></div>
-                <div className="auth-row"><Input name="phone" label="Téléphone" value={form.phone} onChange={(event) => update('phone', event.target.value)} required /><Input name="city" label="Ville" value={form.city} onChange={(event) => update('city', event.target.value)} required /></div>
+                <div className="auth-row"><AuthInput icon={UserRound} name="firstName" label="Prénom" placeholder="Prénom" value={form.firstName} onChange={(event) => update('firstName', event.target.value)} required /><AuthInput icon={UserRound} name="lastName" label="Nom" placeholder="Nom" value={form.lastName} onChange={(event) => update('lastName', event.target.value)} required /></div>
+                <div className="auth-row"><AuthInput icon={Phone} name="phone" label="Téléphone" placeholder="Téléphone" value={form.phone} onChange={(event) => update('phone', event.target.value)} required /><AuthInput icon={MapPin} name="city" label="Ville" placeholder="Ville" value={form.city} onChange={(event) => update('city', event.target.value)} required /></div>
                 {error && <Alert tone="error">{error}</Alert>}
                 <Button type="button" className="auth-submit" onClick={continueRegistration}>Continuer</Button>
               </> : <>
                 <button type="button" className="auth-back-link" onClick={() => { setRegistrationStep(1); setError('') }}>Modifier mes coordonnées</button>
-                <Input name="email" type="email" label="Email professionnel" autoComplete="email" value={form.email} onChange={(event) => update('email', event.target.value)} required />
-                <Input name="password" type="password" label="Mot de passe" autoComplete="new-password" minLength={8} value={form.password} onChange={(event) => update('password', event.target.value)} required />
+                <AuthInput icon={Mail} name="email" type="email" label="Adresse email" placeholder="Adresse email" autoComplete="email" value={form.email} onChange={(event) => update('email', event.target.value)} required />
+                <AuthInput icon={LockKeyhole} name="password" type="password" label="Mot de passe" placeholder="Mot de passe" autoComplete="new-password" minLength={8} value={form.password} onChange={(event) => update('password', event.target.value)} required />
                 <div className="auth-check">
                   <Checkbox
                     checked={form.consent}
@@ -189,10 +207,6 @@ export default function AuthPage({ onLogin, portal }: Props) {
                     label="J’accepte les conditions générales d’utilisation et reconnais avoir lu la politique de confidentialité."
                   />
                   {consentTouched && !form.consent && <Alert tone="error" className="auth-consent-error">Vous devez accepter les conditions d’utilisation.</Alert>}
-                  <div className="auth-check-links">
-                    <a href="/conditions-generales-utilisation" target="_blank" rel="noreferrer">Conditions générales d’utilisation</a>
-                    <a href="/politique-de-confidentialite" target="_blank" rel="noreferrer">Politique de confidentialité</a>
-                  </div>
                 </div>
                 {error && <Alert tone="error">{error}</Alert>}
                 <Button type="submit" loading={loading} className="auth-submit">Recevoir un code de vérification</Button>
@@ -201,19 +215,21 @@ export default function AuthPage({ onLogin, portal }: Props) {
               {mode === 'register' && pendingRegistrationEmail
                 ? <Input name="otpCode" label="Code de vérification" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otpCode} onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, '').slice(0, 6))} required />
                 : <>
-                  <Input name="email" type="email" label="Email professionnel" autoComplete="email" value={form.email} onChange={(event) => update('email', event.target.value)} required />
-                  <Input name="password" type="password" label="Mot de passe" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={8} value={form.password} onChange={(event) => update('password', event.target.value)} required />
+                  <AuthInput icon={Mail} name="email" type="email" label="Adresse email" placeholder="Adresse email" autoComplete="email" value={form.email} onChange={(event) => update('email', event.target.value)} required />
+                  <AuthInput icon={LockKeyhole} name="password" type="password" label="Mot de passe" placeholder="Mot de passe" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={8} value={form.password} onChange={(event) => update('password', event.target.value)} required />
                 </>}
+              {mode === 'login' && !forgotPassword && <button type="button" className="auth-forgot-link" onClick={() => { setForgotPassword(true); setError(''); setMessage('') }}>Mot de passe oublié ?</button>}
               {error && <Alert tone="error">{error}</Alert>}
               {message && <Alert tone="success">{message}</Alert>}
               <Button type="submit" loading={loading} className="auth-submit">{audience === 'admin' ? 'Ouvrir l’administration' : mode === 'login' ? 'Se connecter' : pendingRegistrationEmail ? 'Vérifier et confirmer' : 'Recevoir un code de vérification'}</Button>
             </>}
           </form>
+          {mode === 'login' && forgotPassword && <button type="button" className="auth-back-link" onClick={() => { setForgotPassword(false); setError(''); setMessage('') }}>Retour à la connexion</button>}
           {audience === 'agent' && mode === 'register' && pendingRegistrationEmail && <>
             <Button type="button" variant="secondary" disabled={loading} className="auth-submit" onClick={() => void resendRegistrationCode()}>Renvoyer le code</Button>
             <Button type="button" variant="secondary" disabled={loading} className="auth-submit" onClick={restartRegistration}>Modifier mes informations</Button>
           </>}
-          {audience === 'agent' && !pendingRegistrationEmail && (mode === 'login' || registrationStep === 2) && <>
+          {audience === 'agent' && !forgotPassword && !pendingRegistrationEmail && (mode === 'login' || registrationStep === 2) && <>
             <div className="auth-divider"><span>ou continuer avec</span></div>
             {googleClientId
               ? mode === 'register' && (!form.firstName.trim() || !form.lastName.trim() || form.phone.trim().length < 7 || form.city.trim().length < 2 || !form.consent)
@@ -224,6 +240,12 @@ export default function AuthPage({ onLogin, portal }: Props) {
                 : <GoogleSignInButton clientId={googleClientId} mode={mode} onCredential={(credential) => void submitGoogleCredential(credential)} onError={setError} />
               : <Button type="button" variant="secondary" disabled className="google-signin-placeholder">Connexion Google indisponible</Button>}
           </>}
+          {audience === 'agent' && !forgotPassword && !pendingRegistrationEmail && <p className="auth-mode-switch">
+            {mode === 'login' ? 'Pas encore de compte ? ' : 'Déjà un compte ? '}
+            <button type="button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setForgotPassword(false); setRegistrationStep(1); setError(''); setMessage('') }}>
+              {mode === 'login' ? 'S’inscrire' : 'Se connecter'}
+            </button>
+          </p>}
           <p className="auth-security"><ShieldCheck size={18} /> {audience === 'admin' ? 'Les comptes administrateurs sont créés par la plateforme.' : 'Connexion sécurisée à vos informations professionnelles.'}</p>
           <nav className="auth-legal-links" aria-label="Informations légales">
             <a href="/politique-de-confidentialite" target="_blank" rel="noreferrer">Confidentialité</a>

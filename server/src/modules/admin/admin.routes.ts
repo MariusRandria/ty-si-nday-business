@@ -1,7 +1,9 @@
 import { Router, type NextFunction, type Response } from 'express';
-import { getAdminDashboard, listApplications, resendApplicationApprovalEmail, updateApplication, updateAgentStatus, listReports, updateReport, listWithdrawals, updateWithdrawal } from './admin.controller.js';
-import { createProduct, listAdminProducts, updateProductStatus } from '../products/product.controller.js';
+import { getAdminDashboard, listApplications, resendApplicationApprovalEmail, updateApplication, updateAgentStatus, listReports, updateReport, listWithdrawals, getWithdrawalProof, updateWithdrawal } from './admin.controller.js';
+import { createProduct, deleteAdminProduct, listAdminProducts, updateProductStatus } from '../products/product.controller.js';
 import { requireAdminTotp } from '../collaboration/admin-totp.js';
+import { listAdminQuickSales, updateAdminQuickSale } from '../quick-sales/quick-sales.controller.js';
+import { requireQuickSaleCompletionTotp } from '../quick-sales/quick-sales.routes.js';
 import { collaborationRateLimit } from '../collaboration/collaboration.rate-limit.js';
 import type { AuthRequest } from '../auth/auth.middleware.js';
 import multer from 'multer';
@@ -49,6 +51,29 @@ const withdrawalPaymentTotpRateLimit = collaborationRateLimit({
   },
 });
 
+const withdrawalProofUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 5, fieldSize: 1024 },
+  fileFilter: (_request, file, callback) => {
+    if (!['image/png', 'application/pdf'].includes(file.mimetype)) {
+      callback(new Error('La preuve doit être un fichier PNG ou PDF.'));
+      return;
+    }
+    callback(null, true);
+  },
+}).single('proof');
+
+function parseWithdrawalProof(request: AuthRequest, response: Response, next: NextFunction) {
+  withdrawalProofUpload(request, response, (error: unknown) => {
+    if (!error) { next(); return; }
+    if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
+      response.status(413).json({ error: 'La preuve de paiement ne doit pas dépasser 5 Mo.' });
+      return;
+    }
+    response.status(400).json({ error: error instanceof Error ? error.message : 'Impossible de lire la preuve de paiement.' });
+  });
+}
+
 function requireWithdrawalPaymentTotp(request: AuthRequest, response: Response, next: NextFunction) {
   if (request.body?.status !== 'PAYE') {
     next();
@@ -67,7 +92,11 @@ adminRouter.patch('/agents/:id/status', collaborationRateLimit({ scope: 'admin-a
 adminRouter.get('/reports', listReports);
 adminRouter.patch('/reports/:id', updateReport);
 adminRouter.get('/withdrawals', listWithdrawals);
-adminRouter.patch('/withdrawals/:id', requireWithdrawalPaymentTotp, updateWithdrawal);
+adminRouter.get('/withdrawals/:id/proof', getWithdrawalProof);
+adminRouter.patch('/withdrawals/:id', parseWithdrawalProof, requireWithdrawalPaymentTotp, updateWithdrawal);
 adminRouter.get('/products', listAdminProducts);
 adminRouter.post('/products', handleProductMediaUpload, createProduct);
 adminRouter.patch('/products/:id/status', updateProductStatus);
+adminRouter.delete('/products/:id', deleteAdminProduct);
+adminRouter.get('/quick-sales', listAdminQuickSales);
+adminRouter.patch('/quick-sales/:id', requireQuickSaleCompletionTotp, updateAdminQuickSale);

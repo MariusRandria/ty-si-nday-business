@@ -14,6 +14,7 @@ import {
   marketplaceOrderCanPayWithoutDeadline,
   marketplacePaymentExpiry,
   marketplacePaymentMethodAllowed,
+  resolveMarketplaceOrderSellerId,
 } from './marketplace.policy.js'
 
 const productVariantSchema = z.object({
@@ -51,14 +52,14 @@ const orderSchema = z.object({
     message: 'Une déclinaison ne peut apparaître qu’une seule fois dans la commande.',
   }),
   deliveryMethod: z.enum(['LIVRAISON', 'COLIS', 'RECUPERATION']),
-  paymentMethod: z.enum(['MVOLA', 'ORANGE_MONEY', 'AIRTEL_MONEY', 'ESPECES']),
+  paymentMethod: z.enum(['MVOLA', 'ORANGE_MONEY', 'AIRTEL_MONEY', 'ESPECES']).optional(),
   deliveryAddress: z.string().trim().max(1000).optional(),
   agentNote: z.string().trim().max(1000).optional(),
 }).superRefine((order, context) => {
   if (marketplaceDeliveryRequiresAddress(order.deliveryMethod) && !order.deliveryAddress) {
     context.addIssue({ code: 'custom', path: ['deliveryAddress'], message: 'Indiquez l’adresse ou le point de remise souhaité.' })
   }
-  if (!marketplacePaymentMethodAllowed(order.deliveryMethod, order.paymentMethod)) {
+  if (order.paymentMethod && !marketplacePaymentMethodAllowed(order.deliveryMethod, order.paymentMethod)) {
     context.addIssue({ code: 'custom', path: ['paymentMethod'], message: 'Le paiement en espèces est uniquement disponible pour une récupération.' })
   }
 })
@@ -106,6 +107,29 @@ function isActiveAgent(request: AuthRequest, response: Response): request is Aut
   return true
 }
 
+async function hasActiveSellerBadge(userId: number, now = new Date()) {
+  const badge = await prisma.subscriptionRequest.findFirst({
+    where: { userId, status: 'APPROVED', startsAt: { lte: now }, expiresAt: { gt: now } },
+    select: { id: true },
+  })
+  return badge !== null
+}
+
+async function isEligibleMarketplaceSeller(request: AuthRequest) {
+  return request.user?.role === 'AGENT'
+    && request.user.status === 'ACTIF'
+    && hasActiveSellerBadge(request.user.id)
+}
+
+async function requireMarketplaceSeller(request: AuthRequest, response: Response) {
+  if (!isActiveAgent(request, response)) return false
+  if (!await hasActiveSellerBadge(request.user.id)) {
+    response.status(403).json({ error: 'Un badge abonné actif et approuvé est nécessaire pour publier dans la Marketplace.' })
+    return false
+  }
+  return true
+}
+
 function imageExtension(buffer: Buffer): 'jpg' | 'png' | 'webp' | null {
   if (buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png'
   if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'jpg'
@@ -140,6 +164,23 @@ async function removeProductImage(imageUrl: string | null) {
 
 function serializedProduct<T extends { price: bigint }>(product: T) {
   return { ...product, price: product.price.toString() }
+}
+
+function serializedMarketplaceProduct<T extends {
+  price: bigint
+  creator?: { id: number; role: string; agentProfile: { firstName: string; lastName: string } | null } | null
+}>(product: T) {
+  const { creator, ...productData } = product
+  return {
+    ...serializedProduct(productData),
+    seller: creator?.role === 'AGENT'
+      ? {
+        id: creator.id,
+        firstName: creator.agentProfile?.firstName ?? '',
+        lastName: creator.agentProfile?.lastName ?? '',
+      }
+      : null,
+  }
 }
 
 function serializedOrder<T extends {
@@ -195,12 +236,30 @@ function paymentDestination(settings: {
 
 export async function listMarketplaceProducts(request: AuthRequest, response: Response) {
   if (!isActiveAgent(request, response)) return
+  const now = new Date()
   const products = await prisma.marketplaceProduct.findMany({
-    where: { status: 'PUBLIE' },
+    where: {
+      status: 'PUBLIE',
+      OR: [
+        { creator: { role: { not: 'AGENT' } } },
+        {
+          creator: {
+            role: 'AGENT',
+            status: 'ACTIF',
+            subscriptionRequests: {
+              some: { status: 'APPROVED', startsAt: { lte: now }, expiresAt: { gt: now } },
+            },
+          },
+        },
+      ],
+    },
     orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
-    include: { variants: { where: { isActive: true }, orderBy: { label: 'asc' }, select: { id: true, label: true, stock: true } } },
+    include: {
+      variants: { where: { isActive: true }, orderBy: { label: 'asc' }, select: { id: true, label: true, stock: true } },
+      creator: { select: { id: true, role: true, agentProfile: { select: { firstName: true, lastName: true } } } },
+    },
   })
-  response.json({ data: products.map(serializedProduct) })
+  response.json({ data: products.map(serializedMarketplaceProduct) })
 }
 
 export async function listMarketplacePaymentSettings(request: AuthRequest, response: Response) {
@@ -215,7 +274,10 @@ export async function listAgentMarketplaceOrders(request: AuthRequest, response:
     where: { agentId: request.user.id },
     orderBy: { createdAt: 'desc' },
     take: 100,
-    include: { items: { orderBy: { id: 'asc' } } },
+    include: {
+      items: { orderBy: { id: 'asc' } },
+      seller: { select: { id: true, agentProfile: { select: { firstName: true, lastName: true, phone: true } } } },
+    },
   })
   response.json({ data: orders.map(serializedOrder) })
 }
@@ -228,24 +290,53 @@ export async function createMarketplaceOrder(request: AuthRequest, response: Res
     return
   }
 
-  const paymentSettings = await prisma.marketplacePaymentSettings.findUnique({ where: { id: 1 } })
-  const destination = result.data.paymentMethod === 'ESPECES'
-    ? null
-    : paymentDestination(paymentSettings, result.data.paymentMethod)
-  if (result.data.paymentMethod !== 'ESPECES' && !destination) {
-    response.status(409).json({ error: 'Ce mode de paiement n’est pas encore configuré. Contactez l’administration.' })
-    return
-  }
-
   try {
     const order = await prisma.$transaction(async (transaction) => {
       const variantIds = result.data.items.map(({ variantId }) => variantId)
       const variants = await transaction.marketplaceProductVariant.findMany({
         where: { id: { in: variantIds }, isActive: true },
-        include: { product: { select: { id: true, title: true, price: true, status: true } } },
+        include: { product: { select: { id: true, title: true, price: true, status: true, createdBy: true, creator: { select: { role: true, status: true } } } } },
       })
       if (variants.length !== variantIds.length || variants.some(({ product }) => product.status !== 'PUBLIE')) {
         throw new MarketplaceOperationError(409, 'Un ou plusieurs articles ne sont plus disponibles.')
+      }
+
+      const sellerResolution = resolveMarketplaceOrderSellerId(variants.map(({ product }) =>
+        product.creator.role === 'AGENT' ? product.createdBy : null,
+      ))
+      if (!sellerResolution.isValid) {
+        throw new MarketplaceOperationError(400, 'Une commande ne peut contenir que les articles d’un seul vendeur.')
+      }
+      const sellerId = sellerResolution.sellerId
+      if (sellerId !== null) {
+        const now = new Date()
+        const badge = await transaction.subscriptionRequest.findFirst({
+          where: {
+            userId: sellerId,
+            status: 'APPROVED',
+            startsAt: { lte: now },
+            expiresAt: { gt: now },
+            user: { status: 'ACTIF', role: 'AGENT' },
+          },
+          select: { id: true },
+        })
+        if (!badge || variants.some(({ product }) => product.creator.role !== 'AGENT' || product.creator.status !== 'ACTIF')) {
+          throw new MarketplaceOperationError(409, 'Ce vendeur ne peut plus recevoir de commandes pour le moment.')
+        }
+      }
+
+      const paymentMethod = sellerId === null ? result.data.paymentMethod : undefined
+      if (sellerId === null && !paymentMethod) {
+        throw new MarketplaceOperationError(400, 'Choisissez un mode de paiement.')
+      }
+      const paymentSettings = sellerId === null
+        ? await transaction.marketplacePaymentSettings.findUnique({ where: { id: 1 } })
+        : null
+      const destination = !paymentMethod || paymentMethod === 'ESPECES'
+        ? null
+        : paymentDestination(paymentSettings, paymentMethod)
+      if (sellerId === null && paymentMethod !== 'ESPECES' && !destination) {
+        throw new MarketplaceOperationError(409, 'Ce mode de paiement n’est pas encore configuré. Contactez l’administration.')
       }
 
       const variantById = new Map(variants.map((variant) => [variant.id, variant]))
@@ -272,24 +363,26 @@ export async function createMarketplaceOrder(request: AuthRequest, response: Res
         unitPrice: variant.product.price,
         quantity,
       })))
+      const isAgentSale = sellerId !== null
       const isCollection = result.data.deliveryMethod === 'RECUPERATION'
       const now = new Date()
       return transaction.marketplaceOrder.create({
         data: {
           agentId: request.user!.id,
+          sellerId,
           deliveryMethod: result.data.deliveryMethod,
           deliveryAddress: result.data.deliveryAddress || null,
           agentNote: result.data.agentNote || null,
           itemsAmount,
           deliveryFee: isCollection ? 0n : null,
-          totalAmount: isCollection ? itemsAmount : null,
-          paymentMethod: result.data.paymentMethod,
+          totalAmount: isAgentSale || isCollection ? itemsAmount : null,
+          paymentMethod: paymentMethod ?? null,
           paymentAccount: destination?.account ?? null,
           paymentAccountName: destination?.accountName ?? null,
           paymentInstructions: destination?.instructions ?? null,
-          quotedAt: isCollection ? now : null,
-          quoteExpiresAt: isCollection ? null : marketplacePaymentExpiry(now),
-          paymentExpiresAt: isCollection ? marketplacePaymentExpiry(now) : null,
+          quotedAt: isAgentSale || isCollection ? now : null,
+          quoteExpiresAt: isAgentSale || isCollection ? null : marketplacePaymentExpiry(now),
+          paymentExpiresAt: !isAgentSale && isCollection ? marketplacePaymentExpiry(now) : null,
           items: {
             create: orderLines.map(({ variant, quantity }) => ({
               productId: variant.product.id,
@@ -302,18 +395,31 @@ export async function createMarketplaceOrder(request: AuthRequest, response: Res
             })),
           },
         },
-        include: { items: { orderBy: { id: 'asc' } } },
+        include: {
+          items: { orderBy: { id: 'asc' } },
+          seller: { select: { id: true, agentProfile: { select: { firstName: true, lastName: true, phone: true } } } },
+        },
       })
     })
-    await notifyAdmins({
-      type: 'MARKETPLACE_ORDER',
-      title: 'Nouvelle commande marketplace',
-      body: order.totalAmount === null
-        ? `La commande #${order.id} attend un devis des frais de remise.`
-        : `La commande #${order.id} attend la vérification du paiement (${order.totalAmount.toLocaleString('fr-FR')} Ar).`,
-      link: '/admin-marketplace',
-      actorId: request.user.id,
-    })
+    if (order.sellerId !== null) {
+      await notifyUser(order.sellerId, {
+        type: 'MARKETPLACE_SELLER_ORDER',
+        title: 'Nouvelle commande pour votre boutique',
+        body: `Une commande (#${order.id}) vient d’être passée sur vos articles.`,
+        link: '/marketplace',
+        actorId: request.user.id,
+      })
+    } else {
+      await notifyAdmins({
+        type: 'MARKETPLACE_ORDER',
+        title: 'Nouvelle commande marketplace',
+        body: order.totalAmount === null
+          ? `La commande #${order.id} attend un devis des frais de remise.`
+          : `La commande #${order.id} attend la vérification du paiement (${order.totalAmount.toLocaleString('fr-FR')} Ar).`,
+        link: '/admin-marketplace',
+        actorId: request.user.id,
+      })
+    }
     response.status(201).json({ data: serializedOrder(order) })
   } catch (error) {
     if (error instanceof MarketplaceOperationError) {
@@ -481,8 +587,295 @@ export async function updateAdminMarketplaceProduct(request: AuthRequest, respon
   }
 }
 
+export async function deleteAdminMarketplaceProduct(request: AuthRequest, response: Response) {
+  const id = Number(request.params.id)
+  if (!Number.isSafeInteger(id) || id < 1) {
+    response.status(400).json({ error: 'Identifiant de produit invalide.' })
+    return
+  }
+  const product = await prisma.marketplaceProduct.findUnique({
+    where: { id },
+    select: { imageUrl: true },
+  })
+  if (!product) {
+    response.status(404).json({ error: 'Article introuvable.' })
+    return
+  }
+  const deleted = await prisma.marketplaceProduct.deleteMany({ where: { id } })
+  if (!deleted.count) {
+    response.status(404).json({ error: 'Article introuvable.' })
+    return
+  }
+  await removeProductImage(product.imageUrl)
+  response.json({ message: 'Article supprimé.' })
+}
+
+export async function getMarketplaceSellerAccess(request: AuthRequest, response: Response) {
+  if (!isActiveAgent(request, response)) return
+  response.json({ data: { eligible: await isEligibleMarketplaceSeller(request) } })
+}
+
+export async function listAgentMarketplaceProducts(request: AuthRequest, response: Response) {
+  if (!isActiveAgent(request, response)) return
+  const products = await prisma.marketplaceProduct.findMany({
+    where: { createdBy: request.user.id },
+    orderBy: { updatedAt: 'desc' },
+    include: {
+      variants: { orderBy: { label: 'asc' } },
+      creator: { select: { id: true, role: true, agentProfile: { select: { firstName: true, lastName: true } } } },
+    },
+  })
+  response.json({ data: products.map(serializedMarketplaceProduct) })
+}
+
+export async function createAgentMarketplaceProduct(request: AuthRequest, response: Response) {
+  if (!await requireMarketplaceSeller(request, response)) return
+  const input = parseProductBody(request, response)
+  if (!input) return
+  const image = request.file ? await saveProductImage(request.file) : null
+  if (request.file && !image) {
+    response.status(400).json({ error: 'L’image doit être un fichier JPEG, PNG ou WebP valide.' })
+    return
+  }
+
+  try {
+    const product = await prisma.marketplaceProduct.create({
+      data: {
+        title: input.title,
+        category: input.category,
+        description: input.description,
+        price: BigInt(input.price),
+        status: 'PUBLIE',
+        publishedAt: new Date(),
+        createdBy: request.user!.id,
+        imageUrl: image?.url ?? null,
+        variants: { create: input.variants.map(({ label, stock }) => ({ label, stock })) },
+      },
+      include: {
+        variants: { orderBy: { label: 'asc' } },
+        creator: { select: { id: true, role: true, agentProfile: { select: { firstName: true, lastName: true } } } },
+      },
+    })
+    await notifyAgents({
+      type: 'MARKETPLACE_PRODUCT_PUBLISHED',
+      title: 'Nouvel article disponible',
+      body: `${product.title} est disponible dans la boutique des agents.`,
+      link: '/marketplace',
+      actorId: request.user!.id,
+    }, request.user!.id)
+    response.status(201).json({ data: serializedMarketplaceProduct(product) })
+  } catch (error) {
+    if (image) await removeProductImage(image.url)
+    throw error
+  }
+}
+
+export async function updateAgentMarketplaceProduct(request: AuthRequest, response: Response) {
+  if (!isActiveAgent(request, response)) return
+  const id = Number(request.params.id)
+  if (!Number.isSafeInteger(id) || id < 1) {
+    response.status(400).json({ error: 'Identifiant de produit invalide.' })
+    return
+  }
+  const input = parseProductBody(request, response)
+  if (!input) return
+  if (input.status === 'BROUILLON') {
+    response.status(400).json({ error: 'Un produit vendeur doit être publié ou archivé.' })
+    return
+  }
+  if (input.status === 'PUBLIE' && !await hasActiveSellerBadge(request.user!.id)) {
+    response.status(403).json({ error: 'Un badge abonné actif et approuvé est nécessaire pour publier dans la Marketplace.' })
+    return
+  }
+  const existing = await prisma.marketplaceProduct.findFirst({
+    where: { id, createdBy: request.user!.id },
+    include: { variants: { select: { id: true, label: true } } },
+  })
+  if (!existing) {
+    response.status(404).json({ error: 'Article introuvable dans vos produits.' })
+    return
+  }
+  const existingVariantIds = new Set(existing.variants.map(({ id: variantId }) => variantId))
+  if (input.variants.some(({ id: variantId }) => variantId !== undefined && !existingVariantIds.has(variantId))) {
+    response.status(400).json({ error: 'Une déclinaison sélectionnée ne correspond pas à cet article.' })
+    return
+  }
+  const variantsToSave = input.variants.map((variant) => {
+    if (variant.id !== undefined) return variant
+    const reusable = existing.variants.find(({ label }) => label.toLocaleLowerCase() === variant.label.toLocaleLowerCase())
+    return reusable ? { ...variant, id: reusable.id } : variant
+  })
+  const keepVariantIds = variantsToSave.flatMap(({ id: variantId }) => variantId === undefined ? [] : [variantId])
+  const image = request.file ? await saveProductImage(request.file) : null
+  if (request.file && !image) {
+    response.status(400).json({ error: 'L’image doit être un fichier JPEG, PNG ou WebP valide.' })
+    return
+  }
+
+  try {
+    const product = await prisma.$transaction(async (transaction) => {
+      await transaction.marketplaceProduct.update({
+        where: { id },
+        data: {
+          title: input.title,
+          category: input.category,
+          description: input.description,
+          price: BigInt(input.price),
+          status: input.status,
+          publishedAt: input.status === 'PUBLIE' ? existing.publishedAt ?? new Date() : null,
+          ...(image ? { imageUrl: image.url } : {}),
+        },
+      })
+      for (const variant of variantsToSave) {
+        if (variant.id === undefined) {
+          await transaction.marketplaceProductVariant.create({
+            data: { productId: id, label: variant.label, stock: variant.stock },
+          })
+        } else {
+          await transaction.marketplaceProductVariant.update({
+            where: { id: variant.id },
+            data: { label: variant.label, stock: variant.stock, isActive: true },
+          })
+        }
+      }
+      const removedVariantIds = existing.variants
+        .map(({ id: variantId }) => variantId)
+        .filter((variantId) => !keepVariantIds.includes(variantId))
+      if (removedVariantIds.length) {
+        await transaction.marketplaceProductVariant.updateMany({
+          where: { id: { in: removedVariantIds } },
+          data: { isActive: false },
+        })
+      }
+      return transaction.marketplaceProduct.findUniqueOrThrow({
+        where: { id },
+        include: {
+          variants: { orderBy: { label: 'asc' } },
+          creator: { select: { id: true, role: true, agentProfile: { select: { firstName: true, lastName: true } } } },
+        },
+      })
+    })
+    if (image) await removeProductImage(existing.imageUrl)
+    if (product.status === 'PUBLIE' && existing.status !== 'PUBLIE') {
+      await notifyAgents({
+        type: 'MARKETPLACE_PRODUCT_PUBLISHED',
+        title: 'Nouvel article disponible',
+        body: `${product.title} est disponible dans la boutique des agents.`,
+        link: '/marketplace',
+        actorId: request.user!.id,
+      }, request.user!.id)
+    }
+    response.json({ data: serializedMarketplaceProduct(product) })
+  } catch (error) {
+    if (image) await removeProductImage(image.url)
+    throw error
+  }
+}
+
+export async function deleteAgentMarketplaceProduct(request: AuthRequest, response: Response) {
+  if (!isActiveAgent(request, response)) return
+  const id = Number(request.params.id)
+  if (!Number.isSafeInteger(id) || id < 1) {
+    response.status(400).json({ error: 'Identifiant de produit invalide.' })
+    return
+  }
+  const product = await prisma.marketplaceProduct.findFirst({
+    where: { id, createdBy: request.user.id },
+    select: { imageUrl: true },
+  })
+  if (!product) {
+    response.status(404).json({ error: 'Article introuvable dans vos produits.' })
+    return
+  }
+  const deleted = await prisma.marketplaceProduct.deleteMany({ where: { id, createdBy: request.user.id } })
+  if (!deleted.count) {
+    response.status(404).json({ error: 'Article introuvable dans vos produits.' })
+    return
+  }
+  await removeProductImage(product.imageUrl)
+  response.json({ message: 'Article supprimé.' })
+}
+
+export async function listAgentMarketplaceSales(request: AuthRequest, response: Response) {
+  if (!isActiveAgent(request, response)) return
+  const orders = await prisma.marketplaceOrder.findMany({
+    where: { sellerId: request.user.id },
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+    include: {
+      items: { orderBy: { id: 'asc' } },
+      agent: { select: { id: true, email: true, agentProfile: { select: { firstName: true, lastName: true, phone: true, city: true } } } },
+    },
+  })
+  response.json({ data: orders.map(serializedOrder) })
+}
+
+export async function updateAgentMarketplaceSaleStatus(request: AuthRequest, response: Response) {
+  if (!isActiveAgent(request, response)) return
+  const id = Number(request.params.id)
+  const result = orderStatusSchema.safeParse(request.body)
+  if (!Number.isSafeInteger(id) || id < 1 || !result.success) {
+    response.status(400).json({ error: 'Identifiant ou statut de commande invalide.' })
+    return
+  }
+
+  try {
+    const order = await prisma.$transaction(async (transaction) => {
+      const existing = await transaction.marketplaceOrder.findFirst({
+        where: { id, sellerId: request.user!.id },
+        include: { items: true },
+      })
+      if (!existing) throw new MarketplaceOperationError(404, 'Commande vendeur introuvable.')
+      if (!canTransitionMarketplaceOrder(existing.status, result.data.status)) {
+        throw new MarketplaceOperationError(409, 'Cette transition de commande n’est pas autorisée.')
+      }
+      const updated = await transaction.marketplaceOrder.updateMany({
+        where: { id, sellerId: request.user!.id, status: existing.status },
+        data: {
+          status: result.data.status,
+          updatedById: request.user!.id,
+          ...(result.data.status === 'ANNULEE' ? { cancellationReason: 'Commande annulée par le vendeur.' } : {}),
+        },
+      })
+      if (updated.count !== 1) throw new MarketplaceOperationError(409, 'La commande a été modifiée entre-temps. Actualisez la page.')
+      if (result.data.status === 'ANNULEE') {
+        for (const item of existing.items) {
+          if (item.variantId !== null) {
+            await transaction.marketplaceProductVariant.updateMany({
+              where: { id: item.variantId },
+              data: { stock: { increment: item.quantity } },
+            })
+          }
+        }
+      }
+      return transaction.marketplaceOrder.findUniqueOrThrow({
+        where: { id },
+        include: {
+          items: { orderBy: { id: 'asc' } },
+          agent: { select: { id: true, email: true, agentProfile: { select: { firstName: true, lastName: true, phone: true, city: true } } } },
+        },
+      })
+    })
+    await notifyUser(order.agentId, {
+      type: 'MARKETPLACE_ORDER_UPDATED',
+      title: 'Mise à jour de votre commande',
+      body: `Le vendeur a mis la commande #${order.id} au statut ${order.status.toLocaleLowerCase().replaceAll('_', ' ')}.`,
+      link: '/marketplace',
+      actorId: request.user.id,
+    })
+    response.json({ data: serializedOrder(order) })
+  } catch (error) {
+    if (error instanceof MarketplaceOperationError) {
+      response.status(error.status).json({ error: error.message })
+      return
+    }
+    throw error
+  }
+}
+
 export async function listAdminMarketplaceOrders(_request: AuthRequest, response: Response) {
   const orders = await prisma.marketplaceOrder.findMany({
+    where: { sellerId: null },
     orderBy: { createdAt: 'desc' },
     take: 200,
     include: {
@@ -544,6 +937,7 @@ export async function quoteAdminMarketplaceOrder(request: AuthRequest, response:
     const order = await prisma.$transaction(async (transaction) => {
       const existing = await transaction.marketplaceOrder.findUnique({ where: { id } })
       if (!existing) throw new MarketplaceOperationError(404, 'Commande introuvable.')
+      if (existing.sellerId !== null) throw new MarketplaceOperationError(409, 'Le vendeur gère directement le traitement de cette commande.')
       if (existing.status === 'ANNULEE' || existing.deliveryMethod === 'RECUPERATION') {
         throw new MarketplaceOperationError(409, 'Cette commande ne peut pas recevoir de devis de livraison ou de colis.')
       }
@@ -625,6 +1019,7 @@ export async function submitMarketplacePaymentReference(request: AuthRequest, re
         where: { id, agentId: request.user!.id },
       })
       if (!existing) throw new MarketplaceOperationError(404, 'Commande introuvable.')
+      if (existing.sellerId !== null) throw new MarketplaceOperationError(409, 'Le paiement de cette commande est organisé directement avec le vendeur.')
       if (existing.status === 'ANNULEE' || existing.paymentStatus !== 'A_CONFIRMER') {
         throw new MarketplaceOperationError(409, 'Cette commande ne peut plus recevoir de référence de paiement.')
       }
@@ -703,6 +1098,7 @@ export async function updateAdminMarketplaceOrderStatus(request: AuthRequest, re
     const order = await prisma.$transaction(async (transaction) => {
       const existing = await transaction.marketplaceOrder.findUnique({ where: { id }, include: { items: true } })
       if (!existing) throw new MarketplaceOperationError(404, 'Commande introuvable.')
+      if (existing.sellerId !== null) throw new MarketplaceOperationError(409, 'Cette commande est gérée directement par son vendeur.')
       if (!canTransitionMarketplaceOrder(existing.status, result.data.status)) {
         throw new MarketplaceOperationError(409, 'Cette transition de commande n’est pas autorisée.')
       }
@@ -760,6 +1156,7 @@ export async function confirmAdminMarketplacePayment(request: AuthRequest, respo
     const order = await prisma.$transaction(async (transaction) => {
       const existing = await transaction.marketplaceOrder.findUnique({ where: { id } })
       if (!existing) throw new MarketplaceOperationError(404, 'Commande introuvable.')
+      if (existing.sellerId !== null) throw new MarketplaceOperationError(409, 'Le paiement de cette commande est organisé directement avec le vendeur.')
       if (existing.status === 'ANNULEE') throw new MarketplaceOperationError(409, 'Une commande annulée ne peut pas être marquée comme payée.')
       const noDeadlineLegacyOrder = marketplaceOrderCanPayWithoutDeadline(existing.status) && !existing.paymentExpiresAt
       if (existing.totalAmount === null || (!existing.paymentExpiresAt && !noDeadlineLegacyOrder)) {

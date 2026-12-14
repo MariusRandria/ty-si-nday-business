@@ -159,7 +159,7 @@ export default function AgentSettingsPage({ user, theme, onToggleTheme }: { user
         <div>
           <p className="eyebrow">{t('MON ESPACE')}</p>
           <h1>{t('Paramètres du compte')}</h1>
-          <p className="intro">{t('Gérez vos préférences, votre sécurité et les autorisations de cet appareil.')}</p>
+          <p className="intro">{t('Modifiez vos préférences, votre mot de passe et les autorisations de cet appareil.')}</p>
         </div>
         <span className="agent-settings-account-chip"><ShieldCheck size={16} />{t('Compte actif')}</span>
       </header>
@@ -167,11 +167,11 @@ export default function AgentSettingsPage({ user, theme, onToggleTheme }: { user
       <section className="agent-settings-section" aria-labelledby="settings-preferences-title">
         <div className="agent-settings-section-heading">
           <span className="agent-settings-section-icon"><Sun size={19} /></span>
-          <div><p className="section-kicker">{t('Préférences')}</p><h2 id="settings-preferences-title">{t('Personnalisez votre espace')}</h2></div>
+          <div><p className="section-kicker">{t('Préférences')}</p><h2 id="settings-preferences-title">{t('Préférences de l’application')}</h2></div>
         </div>
         <div className="agent-settings-grid">
           <article className="panel agent-settings-card">
-            <div className="agent-settings-card-heading"><span className="agent-settings-icon"><Moon size={18} /></span><div><h3>{t('Apparence')}</h3><p>{t('Choisissez le thème qui vous convient.')}</p></div></div>
+            <div className="agent-settings-card-heading"><span className="agent-settings-icon"><Moon size={18} /></span><div><h3>{t('Apparence')}</h3><p>{t('Sélectionnez le thème clair ou sombre.')}</p></div></div>
             <div className="agent-settings-choice-list" role="radiogroup" aria-label={t('Apparence')}>
               <button type="button" role="radio" aria-checked={theme === 'light'} className={`agent-settings-choice${theme === 'light' ? ' is-selected' : ''}`} onClick={() => { if (theme !== 'light') onToggleTheme() }}>
                 <Sun size={19} /><span><strong>{t('Thème clair')}</strong><small>{t('Un affichage lumineux, idéal en journée.')}</small></span>{theme === 'light' && <Check size={18} />}
@@ -183,7 +183,7 @@ export default function AgentSettingsPage({ user, theme, onToggleTheme }: { user
           </article>
 
           <article className="panel agent-settings-card">
-            <div className="agent-settings-card-heading"><span className="agent-settings-icon"><Globe2 size={18} /></span><div><h3>{t('Langue de l’application')}</h3><p>{t('Choisissez la langue de votre espace agent.')}</p></div></div>
+            <div className="agent-settings-card-heading"><span className="agent-settings-icon"><Globe2 size={18} /></span><div><h3>{t('Langue de l’application')}</h3><p>{t('Sélectionnez la langue de l’application.')}</p></div></div>
             <div className="agent-settings-language-list" role="group" aria-label={t('Langue de l’application')}>
               {(['fr', 'en'] as const).map((option) => (
                 <button key={option} type="button" aria-pressed={language === option} className={`agent-settings-language${language === option ? ' is-selected' : ''}`} onClick={() => setLanguage(option)}>
@@ -199,7 +199,7 @@ export default function AgentSettingsPage({ user, theme, onToggleTheme }: { user
       <section className="agent-settings-section" aria-labelledby="settings-security-title">
         <div className="agent-settings-section-heading">
           <span className="agent-settings-section-icon"><LockKeyhole size={19} /></span>
-          <div><p className="section-kicker">{t('Sécurité du compte')}</p><h2 id="settings-security-title">{t('Protégez votre accès')}</h2></div>
+          <div><p className="section-kicker">{t('Sécurité du compte')}</p><h2 id="settings-security-title">{t('Mot de passe')}</h2></div>
         </div>
         <div className="panel agent-settings-card agent-settings-security-card">
           <div className="agent-settings-card-heading"><span className="agent-settings-icon"><KeyRound size={18} /></span><div><h3>{t('Modifier le mot de passe')}</h3><p>{t('Au moins 8 caractères.')}</p></div></div>
@@ -217,7 +217,7 @@ export default function AgentSettingsPage({ user, theme, onToggleTheme }: { user
       <section className="agent-settings-section" aria-labelledby="settings-notifications-title">
         <div className="agent-settings-section-heading">
           <span className="agent-settings-section-icon"><Bell size={19} /></span>
-          <div><p className="section-kicker">{t('Notifications et autorisations')}</p><h2 id="settings-notifications-title">{t('Gérez les alertes et les accès de votre navigateur.')}</h2></div>
+          <div><p className="section-kicker">{t('Notifications et autorisations')}</p><h2 id="settings-notifications-title">{t('Activez les notifications et gérez les autorisations du navigateur.')}</h2></div>
         </div>
         <div className="agent-settings-grid">
           <article className="panel agent-settings-card">

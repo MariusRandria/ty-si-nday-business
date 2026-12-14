@@ -8,7 +8,7 @@ import '../components/collaboration/collaboration.css'
 import '../components/ui/ui.css'
 import { formatAntananarivoDate } from '../utils/collaboration-ui'
 
-const defaultMessage = 'Bonjour, je souhaite accompagner ce prospect et assurer un suivi professionnel.'
+const defaultMessage = 'Bonjour, je souhaite prendre en charge ce prospect. Pouvons-nous en discuter ?'
 
 const requestLabels: Record<string, string> = {
   PENDING: 'Demande en attente',

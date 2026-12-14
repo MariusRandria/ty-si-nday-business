@@ -89,7 +89,7 @@ export default function AdminTotpPage() {
       <div>
         <p className="eyebrow">SÉCURITÉ DU COMPTE</p>
         <h1>Code de sécurité</h1>
-        <p className="intro">Configurez l’application qui génère les codes temporaires requis pour vérifier les ventes.</p>
+        <p className="intro">Choisissez l’application qui générera les codes à usage unique pour confirmer les ventes.</p>
       </div>
     </section>
 

@@ -13,6 +13,16 @@ export const changePasswordSchema = z.object({
   message: 'Le nouveau mot de passe doit être différent du mot de passe actuel.',
 })
 
+export const passwordResetRequestSchema = z.object({
+  email: z.string().trim().email().transform((value) => value.toLowerCase()),
+})
+
+export const passwordResetSchema = z.object({
+  email: z.string().trim().email().transform((value) => value.toLowerCase()),
+  token: z.string().regex(/^[0-9a-f]{64}$/i),
+  password: z.string().min(8).max(128),
+})
+
 export const activateSchema = z.object({
   email: z.string().trim().email().transform((value) => value.toLowerCase()),
   token: z.string().min(32).max(128),

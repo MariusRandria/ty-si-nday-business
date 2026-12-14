@@ -57,7 +57,7 @@
   font-weight: var(--ds-font-weight-semibold);
 }
 
-.agent-portal-shell :focus-visible:not(.ui-button):not(.ui-control):not(.ui-checkbox-input) {
+.agent-portal-shell :focus-visible:not(.ui-button):not(.ui-control):not(.ui-checkbox-input):not(.ui-input) {
   outline: 3px solid color-mix(in srgb, var(--color-primary-violet) 38%, transparent);
   outline-offset: 3px;
 }

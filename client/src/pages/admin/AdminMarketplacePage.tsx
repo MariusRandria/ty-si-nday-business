@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { BadgeCheck, ImagePlus, Package, Pencil, Plus, RefreshCw, ShoppingBag, Truck, X } from 'lucide-react'
+import { BadgeCheck, ImagePlus, Package, Pencil, Plus, RefreshCw, ShoppingBag, Trash2, Truck, X } from 'lucide-react'
 import api, {
   type AdminMarketplacePaymentSettings,
   type MarketplaceOrder,
@@ -9,7 +9,9 @@ import api, {
   type MarketplaceProductStatus,
 } from '../../api/client'
 import { AdminTotpCodeField } from '../../components/admin/AdminTotpCodeField'
+import { CatalogSelect } from '../../components/ui/CatalogSelect'
 import { LoadingState } from '../../components/ui/LoadingState'
+import { CATEGORY_OPTIONS, getCatalogSelectOptions } from '../../constants/catalog-options'
 import { notify } from '../../utils/toast'
 import { confirmAction } from '../../utils/confirmation'
 import './AdminMarketplacePage.css'
@@ -96,6 +98,7 @@ export default function AdminMarketplacePage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [savingPaymentSettings, setSavingPaymentSettings] = useState(false)
+  const [deletingProductId, setDeletingProductId] = useState<number | null>(null)
   const [busyOrderId, setBusyOrderId] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [productFilter, setProductFilter] = useState<'TOUS' | MarketplaceProductStatus>('TOUS')
@@ -210,6 +213,31 @@ export default function AdminMarketplacePage() {
     }
   }
 
+  async function deleteProduct(product: MarketplaceProduct) {
+    if (deletingProductId !== null) return
+    const confirmed = await confirmAction({
+      title: 'Supprimer cet article ?',
+      message: `${product.title} sera retiré de la Marketplace. Les commandes déjà passées resteront dans l’historique.`,
+      confirmLabel: 'Supprimer',
+      destructive: true,
+    })
+    if (!confirmed) return
+    setDeletingProductId(product.id)
+    setError('')
+    try {
+      await api.deleteAdminMarketplaceProduct(product.id)
+      setProducts((current) => current.filter((item) => item.id !== product.id))
+      if (editingId === product.id) resetForm()
+      notify('Article supprimé.', 'success')
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'Impossible de supprimer cet article.'
+      setError(message)
+      notify(message, 'error')
+    } finally {
+      setDeletingProductId(null)
+    }
+  }
+
   async function savePaymentSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!/^\d{6}$/.test(totp)) return
@@ -301,7 +329,7 @@ export default function AdminMarketplacePage() {
   return (
     <div className="admin-marketplace-page">
       <section className="page-heading admin-marketplace-heading">
-        <div><p className="eyebrow">BOUTIQUE DES AGENTS</p><h1>Marketplace</h1><p className="intro">Gérez les articles de marque, les stocks et les commandes des agents.</p></div>
+        <div><p className="eyebrow">BOUTIQUE DES AGENTS</p><h1>Marketplace</h1><p className="intro">Gérez les articles, les stocks et les commandes des agents.</p></div>
         <button type="button" className="outline-button" disabled={loading} onClick={() => { setLoading(true); void loadMarketplace().catch((caught) => setError(caught instanceof Error ? caught.message : 'Actualisation impossible.')).finally(() => setLoading(false)) }}><RefreshCw size={16} /> Actualiser</button>
       </section>
 
@@ -330,7 +358,7 @@ export default function AdminMarketplacePage() {
             </label>
             <div className="admin-marketplace-product-fields">
               <label>Nom de l’article *<input required minLength={2} maxLength={200} value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} placeholder="Ex. Polo Ty sy Nday" /></label>
-              <label>Catégorie *<input required minLength={2} maxLength={100} value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))} placeholder="Vêtements, accessoires..." /></label>
+              <label>Catégorie *<CatalogSelect options={getCatalogSelectOptions(CATEGORY_OPTIONS, form.category)} value={form.category} onChange={(category) => setForm((current) => ({ ...current, category }))} placeholder="Choisir ou rechercher une catégorie" /></label>
               <label>Prix unitaire (Ar) *<input required type="number" min={1} step={1} value={form.price} onChange={(event) => setForm((current) => ({ ...current, price: event.target.value }))} placeholder="Ex. 45000" /></label>
               <label>Publication<select value={form.status} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value as MarketplaceProductStatus }))}><option value="BROUILLON">Brouillon</option><option value="PUBLIE">Publié dans la boutique</option><option value="ARCHIVE">Archivé</option></select></label>
               <label className="wide">Description *<textarea required minLength={10} maxLength={5000} value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} placeholder="Décrivez l’article, sa matière ou son usage." /></label>
@@ -353,7 +381,10 @@ export default function AdminMarketplacePage() {
                 <article className="admin-marketplace-product-row" key={product.id}>
                   <div className="admin-marketplace-product-thumb">{product.imageUrl ? <img src={product.imageUrl} alt="" /> : <ShoppingBag size={20} />}</div>
                   <div className="admin-marketplace-product-info"><div><strong>{product.title}</strong><span className={`admin-marketplace-product-status status-${product.status.toLowerCase()}`}>{product.status === 'PUBLIE' ? 'Publié' : product.status === 'ARCHIVE' ? 'Archivé' : 'Brouillon'}</span></div><small>{product.category} · {formatAr(product.price)}</small><small>{product.variants.filter((variant) => variant.isActive !== false).reduce((sum, variant) => sum + variant.stock, 0)} unités · {product.variants.filter((variant) => variant.isActive !== false).length} déclinaison(s)</small></div>
-                  <button type="button" className="outline-button compact" onClick={() => startEditing(product)}><Pencil size={15} /> Modifier</button>
+                  <div className="admin-marketplace-product-actions">
+                    <button type="button" className="outline-button compact" disabled={deletingProductId !== null} onClick={() => startEditing(product)}><Pencil size={15} /> Modifier</button>
+                    <button type="button" className="outline-button compact admin-marketplace-delete-product" disabled={deletingProductId !== null || saving} aria-label={`Supprimer ${product.title}`} title="Supprimer" onClick={() => void deleteProduct(product)}><Trash2 size={15} /> Supprimer</button>
+                  </div>
                 </article>
               ))}
             </div> : <div className="admin-marketplace-empty"><ShoppingBag size={25} /><p>Aucun article pour ce filtre.</p></div>}
@@ -409,7 +440,7 @@ export default function AdminMarketplacePage() {
         </section>
       ) : (
         <form className="panel admin-marketplace-settings" onSubmit={(event) => void savePaymentSettings(event)}>
-          <div className="panel-heading"><div><span className="section-kicker">PAIEMENT DES COMMANDES</span><h2>Coordonnées de paiement</h2><p>Seuls les modes renseignés seront proposés aux agents.</p></div></div>
+          <div className="panel-heading"><div><span className="section-kicker">PAIEMENT DES COMMANDES</span><h2>Coordonnées de paiement</h2><p>Les agents pourront choisir uniquement les modes renseignés.</p></div></div>
           <div className="admin-marketplace-payment-settings-grid">
             <label>Numéro MVola<input maxLength={100} value={paymentSettings.mvolaNumber ?? ''} onChange={(event) => updatePaymentSetting('mvolaNumber', event.target.value || null)} placeholder="034 XX XXX XX" /></label>
             <label>Nom du bénéficiaire MVola<input maxLength={150} value={paymentSettings.mvolaAccountName ?? ''} onChange={(event) => updatePaymentSetting('mvolaAccountName', event.target.value || null)} placeholder="TY SY NDAY" /></label>

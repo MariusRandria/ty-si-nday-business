@@ -2,12 +2,13 @@ import type { View } from '../../types/report'
 import type { SessionUser } from '../../api/client'
 import { notify } from '../../utils/toast'
 import { confirmAction } from '../../utils/confirmation'
-import { BadgeCheck, LayoutDashboard, UsersRound, ClipboardCheck, WalletCards, PackageOpen, Settings, MessagesSquare, LogOut, X, MapPinned, ClipboardList, ShieldCheck, UserRoundCog, FileCheck2, ShoppingBag } from 'lucide-react'
+import { BadgeCheck, LayoutDashboard, UsersRound, ClipboardCheck, WalletCards, PackageOpen, Settings, MessagesSquare, LogOut, X, MapPinned, ClipboardList, ShieldCheck, UserRoundCog, FileCheck2, ShoppingBag, ShoppingCart } from 'lucide-react'
 
 const items: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'admin-dashboard', label: 'Vue d’ensemble', icon: LayoutDashboard },
   { id: 'admin-applications', label: 'Validation inscriptions', icon: UsersRound },
   { id: 'admin-reports', label: 'Rapports à traiter', icon: ClipboardCheck },
+  { id: 'admin-quick-sales', label: 'Ventes rapides', icon: ShoppingCart },
   { id: 'admin-collaboration', label: 'Vérification des ventes', icon: ClipboardList },
   { id: 'admin-signed-contracts', label: 'Contrats signés', icon: FileCheck2 },
   { id: 'admin-collaboration-team', label: 'Équipe ventes', icon: UserRoundCog },
@@ -20,14 +21,14 @@ const items: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'admin-security', label: 'Code administrateur', icon: ShieldCheck },
   { id: 'admin-community', label: 'Communauté', icon: MessagesSquare },
 ]
-const desktopShortcutItems = new Set<View>(['admin-dashboard', 'admin-applications', 'admin-reports', 'admin-products', 'admin-settings'])
+const desktopShortcutItems = new Set<View>(['admin-dashboard', 'admin-applications', 'admin-reports', 'admin-quick-sales', 'admin-products', 'admin-settings'])
 const mobileShortcutItems = new Set<View>(['admin-dashboard', 'admin-applications', 'admin-reports', 'admin-withdrawals'])
 export default function AdminSidebar({ view, userRole, onNavigate, mobileOpen, onMobileClose }: { view: View; userRole: SessionUser['role']; onNavigate: (view: View) => void; mobileOpen: boolean; onMobileClose: () => void }) {
   const visibleItems = userRole === 'SALES_REVIEWER' || userRole === 'SALES_SIGNER'
     ? items.filter(({ id }) => id === 'admin-collaboration' || id === 'admin-security')
     : items
   async function logout() {
-    const confirmed = await confirmAction({ title: 'Se déconnecter ?', message: 'Votre session administration sera fermée sur cet appareil.', confirmLabel: 'Se déconnecter' })
+    const confirmed = await confirmAction({ title: 'Se déconnecter ?', message: 'Votre session administration sera fermée sur cet appareil.', confirmLabel: 'Se déconnecter', className: 'logout-confirm-dialog' })
     if (!confirmed) return
     window.localStorage.removeItem('innovcom-token')
     window.localStorage.removeItem('innovcom-user')

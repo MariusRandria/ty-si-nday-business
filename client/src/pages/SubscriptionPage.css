@@ -1,5 +1,10 @@
 .badge-subscription-page { display: grid; gap: 18px; }
 .badge-subscription-heading { align-items: center; margin-bottom: 0; }
+.badge-subscription-hero-copy { max-width: 780px; }
+.badge-subscription-hero-copy h1 { max-width: 760px; margin-bottom: 11px; font-size: clamp(26px, 3vw, 34px); line-height: 1.18; }
+.badge-subscription-hero-copy .intro { max-width: 740px; line-height: 1.65; }
+.badge-subscription-header-actions { display: grid; justify-items: end; gap: 12px; }
+.badge-subscription-cta { display: inline-flex; min-height: 43px; align-items: center; justify-content: center; gap: 9px; border-radius: 10px; text-decoration: none; white-space: nowrap; }
 .badge-subscription-status { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .04em; }
 .badge-subscription-status.active { border-color: rgba(37,148,104,.25); color: #188154; background: rgba(37,148,104,.08); }
 .badge-active-panel { display: flex; align-items: center; gap: 15px; border-color: rgba(37,148,104,.2); }
@@ -16,19 +21,23 @@
 .badge-subscription-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; gap: 16px; }
 .badge-benefits-panel,.badge-payment-panel { display: grid; gap: 13px; padding: 23px; }
 .badge-benefits-panel h2 svg,.badge-payment-panel h2 svg { flex: 0 0 auto; color: #7253bb; }
+.badge-benefit-list { display: grid; gap: 15px; margin: 3px 0 2px; }
+.badge-benefit-item { display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: start; gap: 11px; }
+.badge-benefit-item > span { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 11px; color: #7253bb; background: rgba(114,83,187,.08); }
+.badge-benefit-item > div { display: grid; gap: 4px; padding-top: 2px; }
+.badge-benefit-item strong { color: var(--ink); font-size: 11px; line-height: 1.45; }
+.badge-benefit-item small { color: var(--muted); font-size: 10px; line-height: 1.55; }
 .badge-subscription-price { color: #6348a4; font: 800 36px/1.1 'Manrope',sans-serif; }
 .badge-subscription-price small { font: 700 15px 'Manrope',sans-serif; }
 .badge-benefits-panel .badge-duration { margin-top: -7px; font-weight: 700; }
-.badge-future-benefit { display: flex; align-items: flex-start; gap: 10px; margin-top: 3px; padding: 13px; border: 1px solid var(--line); border-radius: 12px; color: #7253bb; background: rgba(114,83,187,.045); }
-.badge-future-benefit > svg { flex: 0 0 auto; margin-top: 1px; }
-.badge-future-benefit span { display: grid; gap: 4px; }
-.badge-future-benefit strong { color: var(--ink); font-size: 11px; }
-.badge-future-benefit small { color: var(--muted); font-size: 10px; }
+.badge-benefits-panel .badge-renewal-note { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 11px; border-radius: 9px; color: var(--muted); background: var(--surface-muted); font-size: 10px; line-height: 1.5; }
+.badge-renewal-note svg { flex: 0 0 auto; color: #7253bb; }
 .badge-payment-destination { display: grid; gap: 4px; padding: 14px; border: 1px solid rgba(114,83,187,.17); border-radius: 13px; color: var(--ink); background: rgba(114,83,187,.045); }
 .badge-payment-destination > span { color: #7253bb; font-size: 10px; font-weight: 800; text-transform: uppercase; }
 .badge-payment-destination > strong { font: 800 20px 'Manrope',sans-serif; }
 .badge-payment-destination > small { color: var(--muted); font-size: 11px; }
 .badge-payment-destination > b { margin-top: 4px; color: #6045a2; font-size: 12px; }
+.badge-payment-panel { scroll-margin-top: 100px; }
 .badge-payment-form { display: grid; gap: 13px; }
 .badge-payment-form > label { display: grid; gap: 7px; color: var(--ink); font-size: 11px; font-weight: 700; }
 .badge-payment-form input:not([type="file"]) { width: 100%; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; outline: none; color: var(--ink); background: var(--surface); font: inherit; font-size: 12px; }
@@ -46,6 +55,8 @@
 @media (max-width: 760px) {
   .badge-subscription-page { gap: 13px; }
   .badge-subscription-heading { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .badge-subscription-header-actions { width: 100%; justify-items: start; }
+  .badge-subscription-cta { width: 100%; }
   .badge-active-panel { align-items: flex-start; flex-wrap: wrap; padding: 16px; }
   .badge-active-panel .primary-button { width: 100%; }
   .badge-subscription-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }

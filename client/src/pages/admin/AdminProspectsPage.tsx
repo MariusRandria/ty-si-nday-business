@@ -141,7 +141,7 @@ export default function AdminProspectsPage() {
 
   return <div className="prospect-admin-page prospect-page">
     <header className="page-heading prospect-heading">
-      <div><p className="eyebrow">DÉVELOPPEMENT COMMERCIAL</p><h1>Contacts prospects</h1><p className="intro">Centralisez les pistes commerciales et partagez-les avec les agents abonnés.</p></div>
+      <div><p className="eyebrow">PROSPECTS</p><h1>Contacts prospects</h1><p className="intro">Ajoutez des contacts et partagez-les avec les agents abonnés.</p></div>
       <div className="prospect-heading-badge"><UserRound size={17} /> Réservé aux badges actifs</div>
     </header>
 

@@ -16,8 +16,12 @@ import {
   removePersistedProductMedia,
   type ProductMediaInput,
 } from './product-media.js';
+import { formatProductReference, parseProductReference } from './product-reference.js';
+import { isAvailableForAccompaniedSales } from './product-sales-process.policy.js';
 
 const productSchema = z.object({
+  type: z.enum(['SERVICE', 'PRODUCT']).default('SERVICE'),
+  salesProcess: z.enum(['ACCOMPANIED', 'QUICK', 'BOTH']).default('ACCOMPANIED'),
   title: z.string().trim().min(2).max(200),
   description: z.string().trim().min(10),
   targetAudience: z.string().trim().min(2),
@@ -38,9 +42,13 @@ const productSchema = z.object({
   if (product.priceMode === 'QUOTE' && product.price !== null) {
     context.addIssue({ code: 'custom', path: ['price'], message: 'Une offre sur devis ne doit pas avoir de prix fixe.' });
   }
+  if ((product.salesProcess === 'QUICK' || product.salesProcess === 'BOTH') && product.priceMode !== 'FIXED') {
+    context.addIssue({ code: 'custom', path: ['priceMode'], message: 'La vente rapide nécessite un prix fixe.' });
+  }
 });
 
 function serializeProduct<T extends {
+  id: number
   price: bigint | null
   leadCommissionAmount: bigint | null
   saleCommissionAmount: bigint | null
@@ -48,6 +56,7 @@ function serializeProduct<T extends {
 }>(product: T) {
   return {
     ...product,
+    reference: formatProductReference(product.id),
     price: product.price === null ? null : product.price.toString(),
     leadCommissionAmount: product.leadCommissionAmount?.toString() ?? null,
     saleCommissionAmount: product.saleCommissionAmount?.toString() ?? null,
@@ -74,6 +83,41 @@ export async function listProducts(request: AuthRequest, response: Response) {
       visitorCount: _count.views,
       reactions: reactions.get(contentReactionTargetKey({ targetType: 'PRODUCT', targetId: product.id })) ?? [],
     })),
+  });
+}
+
+export async function searchProductByReference(request: AuthRequest, response: Response) {
+  const reference = typeof request.query.reference === 'string' ? request.query.reference : '';
+  const productId = parseProductReference(reference);
+  if (productId === null) {
+    response.json({ data: null });
+    return;
+  }
+  const product = await prisma.product.findFirst({
+    where: { id: productId, status: 'PUBLIE' },
+    select: {
+      id: true,
+      title: true,
+      description: true,
+      targetAudience: true,
+      salesPitch: true,
+      price: true,
+      priceMode: true,
+      salesProcess: true,
+      type: true,
+      domain: true,
+      sector: true,
+      category: true,
+      leadCommissionAmount: true,
+      saleCommissionAmount: true,
+      fullCycleCommissionAmount: true,
+      status: true,
+    },
+  });
+  response.json({
+    data: product && isAvailableForAccompaniedSales(product.salesProcess)
+      ? serializeProduct(product)
+      : null,
   });
 }
 
@@ -209,6 +253,47 @@ export async function updateProductStatus(request: AuthRequest, response: Respon
   });
   if (status.data === 'PUBLIE' && existing.status !== 'PUBLIE') await notifyAgents(product.id, product.title, product.createdBy);
   response.json({ data: serializeProduct(product) });
+}
+
+export async function deleteAdminProduct(request: AuthRequest, response: Response) {
+  const id = Number(request.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) {
+    response.status(400).json({ error: 'Identifiant de produit invalide.' });
+    return;
+  }
+  const product = await prisma.product.findUnique({
+    where: { id },
+    select: { files: { select: { fileUrl: true } }, _count: { select: { reports: true } } },
+  });
+  if (!product) {
+    response.status(404).json({ error: 'Produit introuvable.' });
+    return;
+  }
+  if (product._count.reports > 0) {
+    response.status(409).json({ error: 'Cette offre est liée à des rapports. Archivez-la pour préserver leur historique.' });
+    return;
+  }
+  const deleted = await prisma.product.deleteMany({ where: { id, reports: { none: {} } } });
+  if (!deleted.count) {
+    const stillExists = await prisma.product.findUnique({ where: { id }, select: { id: true } });
+    response.status(stillExists ? 409 : 404).json({
+      error: stillExists
+        ? 'Cette offre est liée à des rapports. Archivez-la pour préserver leur historique.'
+        : 'Produit introuvable.',
+    });
+    return;
+  }
+  const mediaPrefix = '/api/uploads/product-media/';
+  const media = product.files.flatMap(({ fileUrl }) => {
+    const storageKey = fileUrl.startsWith(mediaPrefix) ? fileUrl.slice(mediaPrefix.length) : '';
+    return /^[a-f0-9-]{36}\.(jpg|png|webp|gif|mp4|webm|pdf)$/.test(storageKey) ? [{ storageKey }] : [];
+  });
+  try {
+    await removePersistedProductMedia(media);
+  } catch (error) {
+    console.error('Unable to remove media after deleting a product:', error);
+  }
+  response.json({ message: 'Offre supprimée.' });
 }
 
 async function notifyAgents(productId: number, title: string, actorId: number) {

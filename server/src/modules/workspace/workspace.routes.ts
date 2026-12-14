@@ -85,25 +85,107 @@ workspaceRouter.get('/search', async (request: AuthRequest, response) => {
   if (query.length < 2) { response.json({ data: [] }); return; }
   const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(request.user!.role);
   if (isAdmin) {
-    const [reports, applications, products] = await Promise.all([
+    const [reports, applications, products, agents, marketplaceProducts] = await Promise.all([
       prisma.report.findMany({ where: { companyName: { contains: query } }, take: 5, orderBy: { createdAt: 'desc' }, select: { id: true, companyName: true, status: true } }),
       prisma.application.findMany({ where: { OR: [{ fullName: { contains: query } }, { email: { contains: query } }] }, take: 5, orderBy: { createdAt: 'desc' }, select: { id: true, fullName: true, email: true, status: true } }),
       prisma.product.findMany({ where: { title: { contains: query } }, take: 5, orderBy: { updatedAt: 'desc' }, select: { id: true, title: true, status: true } }),
+      prisma.user.findMany({
+        where: {
+          role: 'AGENT',
+          status: 'ACTIF',
+          agentProfile: { is: { OR: [{ firstName: { contains: query } }, { lastName: { contains: query } }, { city: { contains: query } }] } },
+        },
+        take: 5,
+        orderBy: { agentProfile: { firstName: 'asc' } },
+        select: { id: true, agentProfile: { select: { firstName: true, lastName: true, city: true } } },
+      }),
+      prisma.marketplaceProduct.findMany({
+        where: { OR: [{ title: { contains: query } }, { category: { contains: query } }, { description: { contains: query } }] },
+        take: 5,
+        orderBy: { updatedAt: 'desc' },
+        select: { id: true, title: true, category: true, status: true },
+      }),
     ]);
     response.json({ data: [
       ...reports.map((item) => ({ id: `report-${item.id}`, title: item.companyName, detail: `Rapport · ${item.status.toLowerCase()}`, view: 'admin-reports' })),
       ...applications.map((item) => ({ id: `application-${item.id}`, title: item.fullName, detail: `${item.email} · ${item.status.toLowerCase()}`, view: 'admin-applications' })),
       ...products.map((item) => ({ id: `product-${item.id}`, title: item.title, detail: `Produit · ${item.status.toLowerCase()}`, view: 'admin-products' })),
+      ...agents.map((item) => ({
+        id: `agent-${item.id}`,
+        title: [item.agentProfile?.firstName, item.agentProfile?.lastName].filter(Boolean).join(' ') || 'Agent',
+        detail: item.agentProfile?.city ? `Agent · ${item.agentProfile.city}` : 'Agent',
+        view: 'admin-collaboration',
+        agentId: item.id,
+      })),
+      ...marketplaceProducts.map((item) => ({
+        id: `marketplace-product-${item.id}`,
+        title: item.title,
+        detail: `Marketplace · ${item.category} · ${item.status.toLowerCase()}`,
+        view: 'admin-marketplace',
+      })),
     ] });
     return;
   }
-  const [reports, products] = await Promise.all([
+  const canSearchAgents = request.user?.role === 'AGENT' && request.user.status === 'ACTIF';
+  const marketplaceNow = new Date();
+  const [reports, products, agents, marketplaceProducts] = await Promise.all([
     prisma.report.findMany({ where: { agentId: request.user!.id, companyName: { contains: query } }, take: 5, orderBy: { createdAt: 'desc' }, select: { id: true, companyName: true, status: true } }),
     prisma.product.findMany({ where: { status: 'PUBLIE', title: { contains: query } }, take: 5, orderBy: { updatedAt: 'desc' }, select: { id: true, title: true, status: true } }),
+    canSearchAgents
+      ? prisma.user.findMany({
+        where: {
+          id: { not: request.user!.id },
+          role: 'AGENT',
+          status: 'ACTIF',
+          agentProfile: { is: { OR: [{ firstName: { contains: query } }, { lastName: { contains: query } }, { city: { contains: query } }] } },
+        },
+        take: 5,
+        orderBy: { agentProfile: { firstName: 'asc' } },
+        select: { id: true, agentProfile: { select: { firstName: true, lastName: true, city: true } } },
+      })
+      : Promise.resolve([]),
+    canSearchAgents
+      ? prisma.marketplaceProduct.findMany({
+        where: {
+          status: 'PUBLIE',
+          AND: [
+            { OR: [{ title: { contains: query } }, { category: { contains: query } }, { description: { contains: query } }] },
+            {
+              OR: [
+                { creator: { role: { not: 'AGENT' } } },
+                {
+                  creator: {
+                    role: 'AGENT',
+                    status: 'ACTIF',
+                    subscriptionRequests: { some: { status: 'APPROVED', startsAt: { lte: marketplaceNow }, expiresAt: { gt: marketplaceNow } } },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+        take: 5,
+        orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
+        select: { id: true, title: true, category: true },
+      })
+      : Promise.resolve([]),
   ]);
   response.json({ data: [
     ...reports.map((item) => ({ id: `report-${item.id}`, title: item.companyName, detail: `Rapport · ${item.status.toLowerCase()}`, view: 'reports' })),
     ...products.map((item) => ({ id: `product-${item.id}`, title: item.title, detail: 'Produit du catalogue', view: 'products' })),
+    ...agents.map((item) => ({
+      id: `agent-${item.id}`,
+      title: [item.agentProfile?.firstName, item.agentProfile?.lastName].filter(Boolean).join(' ') || 'Agent',
+      detail: item.agentProfile?.city ? `Agent · ${item.agentProfile.city}` : 'Agent',
+      view: 'messages',
+      agentId: item.id,
+    })),
+    ...marketplaceProducts.map((item) => ({
+      id: `marketplace-product-${item.id}`,
+      title: item.title,
+      detail: `Marketplace · ${item.category}`,
+      view: 'marketplace',
+    })),
   ] });
 });
 workspaceRouter.get('/notifications', async (request: AuthRequest, response) => {

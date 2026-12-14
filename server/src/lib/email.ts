@@ -14,6 +14,11 @@ type WithdrawalEmail = {
   phoneNumber: string
   status: 'APPROUVE' | 'PAYE'
   paymentReference: string | null
+  paymentProof?: {
+    filename: string
+    content: Buffer
+    contentType: 'image/png' | 'application/pdf'
+  }
 }
 
 function escapeHtml(value: string) {
@@ -59,6 +64,9 @@ export async function sendWithdrawalStatusEmail(email: string, withdrawal: Withd
   const referenceLine = isPaid && withdrawal.paymentReference
     ? `\nRéférence de paiement : ${withdrawal.paymentReference}`
     : ''
+  const proofMessage = isPaid && withdrawal.paymentProof
+    ? '\nLa preuve du paiement est jointe à cet email.'
+    : ''
   const escaped = {
     agentName: escapeHtml(agentName),
     amount: escapeHtml(amount),
@@ -74,8 +82,15 @@ export async function sendWithdrawalStatusEmail(email: string, withdrawal: Withd
     from: env.smtpFrom || `Ty sy Nday Business <${env.smtpUser}>`,
     to: email,
     subject,
-    text: `Bonjour ${agentName},\n\n${statusMessage}\nOpérateur : ${withdrawal.operator}\nNuméro destinataire : ${withdrawal.phoneNumber}${referenceLine}\n\n${encouragement}\n\nL’équipe Ty sy Nday`,
-    html: `<div style="font-family:Arial,sans-serif;max-width:580px;margin:auto;padding:28px;color:#241a3a"><div style="text-align:center;margin-bottom:24px">${paymentMark}<strong style="margin-left:10px;font-size:18px;vertical-align:middle;color:${brand.foreground === '#ffffff' ? brand.background : '#241a3a'}">${escaped.operator}</strong></div><h2 style="color:#5630a8">${isPaid ? 'Paiement de votre retrait confirmé' : 'Votre retrait est approuvé'}</h2><p>Bonjour ${escaped.agentName},</p><p>${escaped.statusMessage}</p><table style="border-collapse:collapse;width:100%;margin:20px 0"><tr><td style="padding:9px;border-bottom:1px solid #eee">Montant</td><td style="padding:9px;border-bottom:1px solid #eee"><strong>${escaped.amount}</strong></td></tr><tr><td style="padding:9px;border-bottom:1px solid #eee">Opérateur</td><td style="padding:9px;border-bottom:1px solid #eee">${paymentMark} <strong style="margin-left:6px">${escaped.operator}</strong></td></tr><tr><td style="padding:9px;border-bottom:1px solid #eee">Numéro destinataire</td><td style="padding:9px;border-bottom:1px solid #eee">${escaped.phoneNumber}</td></tr>${isPaid ? `<tr><td style="padding:9px;border-bottom:1px solid #eee">Référence</td><td style="padding:9px;border-bottom:1px solid #eee">${escaped.reference}</td></tr>` : ''}</table><p style="padding:16px;border-radius:10px;background:#f4efff;color:#5630a8;font-weight:600">${escaped.encouragement}</p><p style="margin-top:24px">L’équipe Ty sy Nday</p></div>`,
+    text: `Bonjour ${agentName},\n\n${statusMessage}\nOpérateur : ${withdrawal.operator}\nNuméro destinataire : ${withdrawal.phoneNumber}${referenceLine}${proofMessage}\n\n${encouragement}\n\nL’équipe Ty sy Nday`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:580px;margin:auto;padding:28px;color:#241a3a"><div style="text-align:center;margin-bottom:24px">${paymentMark}<strong style="margin-left:10px;font-size:18px;vertical-align:middle;color:${brand.foreground === '#ffffff' ? brand.background : '#241a3a'}">${escaped.operator}</strong></div><h2 style="color:#5630a8">${isPaid ? 'Paiement de votre retrait confirmé' : 'Votre retrait est approuvé'}</h2><p>Bonjour ${escaped.agentName},</p><p>${escaped.statusMessage}</p><table style="border-collapse:collapse;width:100%;margin:20px 0"><tr><td style="padding:9px;border-bottom:1px solid #eee">Montant</td><td style="padding:9px;border-bottom:1px solid #eee"><strong>${escaped.amount}</strong></td></tr><tr><td style="padding:9px;border-bottom:1px solid #eee">Opérateur</td><td style="padding:9px;border-bottom:1px solid #eee">${paymentMark} <strong style="margin-left:6px">${escaped.operator}</strong></td></tr><tr><td style="padding:9px;border-bottom:1px solid #eee">Numéro destinataire</td><td style="padding:9px;border-bottom:1px solid #eee">${escaped.phoneNumber}</td></tr>${isPaid ? `<tr><td style="padding:9px;border-bottom:1px solid #eee">Référence</td><td style="padding:9px;border-bottom:1px solid #eee">${escaped.reference}</td></tr>` : ''}</table>${proofMessage ? `<p>${proofMessage.trim()}</p>` : ''}<p style="padding:16px;border-radius:10px;background:#f4efff;color:#5630a8;font-weight:600">${escaped.encouragement}</p><p style="margin-top:24px">L’équipe Ty sy Nday</p></div>`,
+    ...(isPaid && withdrawal.paymentProof ? {
+      attachments: [{
+        filename: withdrawal.paymentProof.filename,
+        content: withdrawal.paymentProof.content,
+        contentType: withdrawal.paymentProof.contentType,
+      }],
+    } : {}),
   })
 }
 
@@ -96,6 +111,26 @@ export async function sendAgentRegistrationCode(email: string, firstName: string
     subject: 'Votre code de vérification - Ty sy Nday Business',
     text: `Bonjour ${firstName},\n\nVotre code de vérification est : ${code}\nIl expire dans 10 minutes. Si vous n’êtes pas à l’origine de cette demande, ignorez cet email.\n\nTy sy Nday Business`,
     html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:28px;color:#241a3a"><p>Bonjour ${escapeHtml(firstName)},</p><p>Utilisez ce code pour confirmer votre adresse email et envoyer votre candidature agent :</p><p style="font-size:32px;font-weight:700;letter-spacing:8px;color:#5630a8">${code}</p><p>Ce code expire dans 10 minutes. Si vous n’êtes pas à l’origine de cette demande, ignorez cet email.</p><p>Ty sy Nday Business</p></div>`,
+  })
+}
+
+export async function sendPasswordResetEmail(email: string, resetUrl: string) {
+  const transporter = nodemailer.createTransport({
+    host: env.smtpHost,
+    port: env.smtpPort,
+    secure: env.smtpSecure,
+    auth: { user: env.smtpUser, pass: env.smtpPassword },
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
+  })
+  const escapedUrl = escapeHtml(resetUrl)
+  await transporter.sendMail({
+    from: env.smtpFrom || `Ty sy Nday Business <${env.smtpUser}>`,
+    to: email,
+    subject: 'Réinitialisation de votre mot de passe - Ty sy Nday Business',
+    text: `Bonjour,\n\nNous avons reçu une demande de réinitialisation du mot de passe de votre compte Ty sy Nday Business.\n\nUtilisez ce lien sécurisé dans les 30 prochaines minutes :\n${resetUrl}\n\nSi vous n’êtes pas à l’origine de cette demande, ignorez cet email. Votre mot de passe restera inchangé.\n\nTy sy Nday Business`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:28px;color:#241a3a"><h2>Réinitialiser votre mot de passe</h2><p>Bonjour,</p><p>Nous avons reçu une demande de réinitialisation du mot de passe de votre compte Ty sy Nday Business.</p><p>Le lien sécurisé ci-dessous expire dans 30 minutes.</p><p><a href="${escapedUrl}" style="display:inline-block;padding:14px 22px;border-radius:8px;background:#5630a8;color:#fff;text-decoration:none;font-weight:bold">Choisir un nouveau mot de passe</a></p><p>Si vous n’êtes pas à l’origine de cette demande, ignorez cet email. Votre mot de passe restera inchangé.</p><p>Ty sy Nday Business</p></div>`,
   })
 }
 

@@ -64,7 +64,10 @@
 .admin-marketplace-product-status.status-publie, .admin-marketplace-product-status.status-livree { background: color-mix(in srgb, #23a36d 12%, var(--surface)); color: #168553; }
 .admin-marketplace-product-status.status-archive, .admin-marketplace-product-status.status-annulee { background: color-mix(in srgb, #d75252 12%, var(--surface)); color: #c74040; }
 .admin-marketplace-product-status.status-demandee { background: color-mix(in srgb, #e99e32 13%, var(--surface)); color: #a76a1b; }
+.admin-marketplace-product-actions { display: flex; flex-wrap: wrap; flex: 0 0 auto; gap: 6px; }
 .admin-marketplace-product-row .outline-button { display: inline-flex; align-items: center; gap: 5px; }
+.admin-marketplace-delete-product { border-color: color-mix(in srgb, #c74040 30%, var(--line)); color: #c74040; }
+.admin-marketplace-delete-product:hover:not(:disabled) { background: color-mix(in srgb, #c74040 8%, var(--surface)); }
 .admin-marketplace-empty { display: grid; min-height: 140px; align-content: center; justify-items: center; gap: 10px; color: var(--muted); text-align: center; }
 .admin-marketplace-empty p { margin: 0; font-size: 12px; }
 .admin-marketplace-order-list { display: grid; gap: 12px; }

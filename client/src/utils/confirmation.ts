@@ -4,6 +4,7 @@ export type ConfirmationOptions = {
   confirmLabel?: string
   cancelLabel?: string
   destructive?: boolean
+  className?: string
 }
 
 type ConfirmationRequest = ConfirmationOptions & { id: number }

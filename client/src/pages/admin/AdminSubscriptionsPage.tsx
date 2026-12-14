@@ -78,7 +78,7 @@ export default function AdminSubscriptionsPage() {
   }
 
   return <div className="admin-subscriptions-page">
-    <header className="page-heading admin-subscriptions-heading"><div><p className="eyebrow">ABONNEMENTS TY SY NDAY</p><h1>Demandes de badge</h1><p className="intro">Vérifiez les paiements Mobile Money et activez les badges après confirmation.</p></div><span className="admin-subscription-count"><Clock3 size={15} /> {requests.filter((request) => request.status === 'PENDING').length} en attente</span></header>
+    <header className="page-heading admin-subscriptions-heading"><div><p className="eyebrow">BADGES</p><h1>Demandes de badge</h1><p className="intro">Vérifiez les paiements Mobile Money, puis activez les badges.</p></div><span className="admin-subscription-count"><Clock3 size={15} /> {requests.filter((request) => request.status === 'PENDING').length} en attente</span></header>
     {error && <div className="settings-error" role="alert">{error}</div>}
     {loading ? <LoadingState label="Chargement des demandes de badge…" variant="cards" /> : orderedRequests.length === 0
       ? <section className="panel badge-admin-empty"><BadgeCheck size={26} /><strong>Aucune demande pour le moment</strong><p>Les nouvelles demandes d’abonnement apparaîtront ici.</p></section>

@@ -8,6 +8,7 @@ import {
   marketplaceOrderCanPayWithoutDeadline,
   marketplacePaymentExpiry,
   marketplacePaymentMethodAllowed,
+  resolveMarketplaceOrderSellerId,
 } from './marketplace.policy.js'
 
 test('marketplace orders allow only forward workflow transitions', () => {
@@ -42,6 +43,14 @@ test('cash payment is only available for collection', () => {
 test('marketplace payment deadline is exactly 24 hours after its start', () => {
   const startedAt = new Date('2026-11-15T12:00:00.000Z')
   assert.equal(marketplacePaymentExpiry(startedAt).toISOString(), '2026-11-16T12:00:00.000Z')
+})
+
+test('marketplace order must contain items from exactly one seller', () => {
+  assert.deepEqual(resolveMarketplaceOrderSellerId([]), { isValid: false, sellerId: null })
+  assert.deepEqual(resolveMarketplaceOrderSellerId([null, null]), { isValid: true, sellerId: null })
+  assert.deepEqual(resolveMarketplaceOrderSellerId([7, 7]), { isValid: true, sellerId: 7 })
+  assert.deepEqual(resolveMarketplaceOrderSellerId([7, 8]), { isValid: false, sellerId: null })
+  assert.deepEqual(resolveMarketplaceOrderSellerId([null, 7]), { isValid: false, sellerId: null })
 })
 
 test('already shipped or delivered legacy orders are not blocked by a missing payment deadline', () => {

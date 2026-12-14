@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { mkdir, writeFile, unlink } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,13 +7,15 @@ import type { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
 import { env } from '../../config/env.js';
-import { isEmailDeliveryConfigured, sendAgentRegistrationCode } from '../../lib/email.js';
+import { isEmailDeliveryConfigured, sendAgentRegistrationCode, sendPasswordResetEmail } from '../../lib/email.js';
 import { prisma } from '../../lib/prisma.js';
 import {
   activateSchema,
   changePasswordSchema,
   googleAuthSchema,
   loginSchema,
+  passwordResetRequestSchema,
+  passwordResetSchema,
   registerSchema,
   registrationOtpResendSchema,
   registrationOtpVerificationSchema,
@@ -25,6 +27,7 @@ const googleOAuthClient = new OAuth2Client();
 const REGISTRATION_OTP_TTL_MS = 10 * 60 * 1000;
 const REGISTRATION_OTP_RESEND_MS = 60 * 1000;
 const REGISTRATION_OTP_MAX_ATTEMPTS = 5;
+const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
 
 type RegistrationOtpInput = {
   email: string;
@@ -387,6 +390,134 @@ export async function login(request: Request, response: Response) {
     })
   })
   response.json({ token: signUser(user), user: publicUser(user) });
+}
+
+export async function requestPasswordReset(request: Request, response: Response) {
+  const result = passwordResetRequestSchema.safeParse(request.body);
+  if (!result.success) {
+    response.status(400).json({ error: 'Saisissez une adresse email valide.' });
+    return;
+  }
+  if (!isEmailDeliveryConfigured()) {
+    response.status(503).json({ error: 'La récupération par email n’est pas configurée. Contactez l’administrateur de la plateforme.' });
+    return;
+  }
+
+  const genericMessage = 'Si un compte actif correspond à cette adresse, un lien de réinitialisation sera envoyé.';
+  const now = new Date();
+  const token = randomBytes(32).toString('hex');
+  const tokenHash = await bcrypt.hash(token, 12);
+  const user = await prisma.user.findUnique({
+    where: { email: result.data.email },
+    select: { id: true, email: true, role: true, status: true },
+  });
+  if (!user || user.status !== 'ACTIF') {
+    response.json({ message: genericMessage });
+    return;
+  }
+
+  await prisma.$transaction(async (transaction) => {
+    await transaction.activationToken.updateMany({
+      where: { userId: user.id, type: 'RESET', usedAt: null },
+      data: { usedAt: now },
+    });
+    await transaction.activationToken.create({
+      data: {
+        userId: user.id,
+        tokenHash,
+        type: 'RESET',
+        expiresAt: new Date(now.getTime() + PASSWORD_RESET_TTL_MS),
+      },
+    });
+  });
+
+  const isAdminPortal = ['ADMIN', 'SUPER_ADMIN', 'SALES_REVIEWER', 'SALES_SIGNER'].includes(user.role);
+  const appUrl = isAdminPortal ? env.adminAppUrl : env.agentAppUrl;
+  const resetUrl = new URL('/', appUrl);
+  if (isAdminPortal) resetUrl.searchParams.set('portal', 'admin');
+  resetUrl.searchParams.set('passwordResetEmail', user.email);
+  resetUrl.searchParams.set('passwordResetToken', token);
+
+  setImmediate(() => {
+    void sendPasswordResetEmail(user.email, resetUrl.toString()).catch(async (error: unknown) => {
+      console.error('Unable to send a password reset email:', error);
+      try {
+        await prisma.activationToken.updateMany({
+          where: { userId: user.id, type: 'RESET', usedAt: null, tokenHash },
+          data: { usedAt: new Date() },
+        });
+      } catch (cleanupError) {
+        console.error('Unable to invalidate an unsent password reset token:', cleanupError);
+      }
+    });
+  });
+
+  response.json({ message: genericMessage });
+}
+
+export async function resetPassword(request: Request, response: Response) {
+  const result = passwordResetSchema.safeParse(request.body);
+  if (!result.success) {
+    response.status(400).json({ error: 'Lien invalide ou expiré, ou mot de passe non conforme.' });
+    return;
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { email: result.data.email },
+    select: { id: true, role: true, status: true },
+  });
+  if (!user || user.status !== 'ACTIF') {
+    response.status(400).json({ error: 'Lien invalide ou expiré.' });
+    return;
+  }
+
+  const now = new Date();
+  const resetTokens = await prisma.activationToken.findMany({
+    where: { userId: user.id, type: 'RESET', usedAt: null, expiresAt: { gt: now } },
+    select: { id: true, tokenHash: true },
+  });
+  const matchedToken = await Promise.all(resetTokens.map(async (candidate) => ({
+    candidate,
+    matches: await bcrypt.compare(result.data.token, candidate.tokenHash),
+  }))).then((candidates) => candidates.find(({ matches }) => matches)?.candidate);
+  if (!matchedToken) {
+    response.status(400).json({ error: 'Lien invalide ou expiré.' });
+    return;
+  }
+
+  const passwordHash = await bcrypt.hash(result.data.password, 12);
+  const updated = await prisma.$transaction(async (transaction) => {
+    const consumed = await transaction.activationToken.updateMany({
+      where: { id: matchedToken.id, userId: user.id, type: 'RESET', usedAt: null, expiresAt: { gt: now } },
+      data: { usedAt: now },
+    });
+    if (consumed.count !== 1) return false;
+    await transaction.user.update({ where: { id: user.id }, data: { passwordHash } });
+    await transaction.activationToken.updateMany({
+      where: { userId: user.id, type: 'RESET', usedAt: null },
+      data: { usedAt: now },
+    });
+    await transaction.refreshToken.updateMany({
+      where: { userId: user.id, revokedAt: null },
+      data: { revokedAt: now },
+    });
+    await writeCollaborationAudit(transaction, {
+      actorId: user.id,
+      actorRole: user.role,
+      action: 'AUTH_PASSWORD_RESET_SUCCEEDED',
+      entityType: 'User',
+      entityId: user.id,
+      ip: request.ip ?? null,
+      userAgent: request.get('user-agent') ?? null,
+      createdAt: now,
+    });
+    return true;
+  });
+  if (!updated) {
+    response.status(400).json({ error: 'Lien invalide ou expiré.' });
+    return;
+  }
+  response.json({ message: 'Votre mot de passe a été réinitialisé. Vous pouvez maintenant vous connecter.' });
 }
 
 export async function changePassword(request: AuthRequest, response: Response) {

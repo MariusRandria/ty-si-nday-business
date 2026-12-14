@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
+import { Search } from 'lucide-react'
 import api, { type NewReportInput, type Product, type SessionUser } from '../../api/client'
 import type { ReportType } from '../../types/report'
 import useCommissionAmounts from '../../hooks/useCommissionAmounts'
@@ -34,8 +35,11 @@ function getLocalDateTime() {
 
 export default function CreateReportModal({ onClose, onSaved, user }: { onClose: () => void; onSaved: () => void; user: SessionUser }) {
   const { language, t } = useI18n()
-  const [products, setProducts] = useState<Product[]>([])
-  const [productsLoading, setProductsLoading] = useState(true)
+  const productReferenceInputId = useId()
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
+  const [productReference, setProductReference] = useState('')
+  const [searchingProduct, setSearchingProduct] = useState(false)
+  const [productSearchMessage, setProductSearchMessage] = useState('')
   const commissionState = useCommissionAmounts()
   const [form, setForm] = useState<NewReportInput>({
     productId: 0,
@@ -58,18 +62,7 @@ export default function CreateReportModal({ onClose, onSaved, user }: { onClose:
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
-  useEffect(() => {
-    api.products()
-      .then((items) => {
-        setProducts(items)
-        if (items.length > 0) setForm((current) => current.productId === 0 ? { ...current, productId: items[0].id } : current)
-      })
-      .catch((caught) => setError(caught instanceof Error ? t(caught.message) : t('Impossible de charger les produits.')))
-      .finally(() => setProductsLoading(false))
-  }, [t])
-
   const selectedType = REPORT_TYPES.find((type) => type.value === form.reportType) ?? REPORT_TYPES[0]
-  const selectedProduct = products.find((product) => product.id === form.productId)
   function productCommissionAmount(reportType: ReportType): number | null {
     if (!selectedProduct) return null
     const rawAmount = reportType === 'LEAD'
@@ -91,6 +84,38 @@ export default function CreateReportModal({ onClose, onSaved, user }: { onClose:
     && selectedProduct.saleCommissionAmount !== null
     && selectedProduct.fullCycleCommissionAmount !== null)
   const promoCode = `TSN-${String(user.id).padStart(6, '0')}`
+
+  async function searchProduct() {
+    const reference = productReference.trim().toUpperCase()
+    if (!/^PRD-\d{6,10}$/.test(reference)) {
+      setProductSearchMessage(t('Saisissez une référence au format PRD-000001.'))
+      return
+    }
+    setSearchingProduct(true)
+    setProductSearchMessage('')
+    try {
+      const product = await api.searchProductByReference(reference)
+      if (!product) {
+        setSelectedProduct(null)
+        setProductSearchMessage(t('Aucune offre publiée compatible avec la vente accompagnée ne correspond à cette référence.'))
+        return
+      }
+      setSelectedProduct(product)
+      setForm((current) => ({ ...current, productId: product.id, customServiceDescription: '' }))
+      setProductReference(product.reference)
+    } catch (caught) {
+      setProductSearchMessage(caught instanceof Error ? t(caught.message) : t('Impossible de rechercher cette référence.'))
+    } finally {
+      setSearchingProduct(false)
+    }
+  }
+
+  function chooseCustomService() {
+    setSelectedProduct(null)
+    setProductReference('')
+    setProductSearchMessage('')
+    update('productId', null)
+  }
 
   function update(field: keyof NewReportInput, value: string | number | null) {
     setForm((current) => ({ ...current, [field]: value }))
@@ -167,20 +192,42 @@ export default function CreateReportModal({ onClose, onSaved, user }: { onClose:
 
         <div className="report-form-section">
           <h3>{t('Client et offre')}</h3>
-          <label>{t('Produit ou prestation')} *
-            <select required value={form.productId === null ? 'CUSTOM' : form.productId || ''} onChange={(event) => {
-              if (event.target.value === 'CUSTOM') {
-                update('productId', null)
-                return
-              }
-              update('productId', Number(event.target.value))
-              update('customServiceDescription', '')
-            }} disabled={productsLoading}>
-              <option value="" disabled>{productsLoading ? t('Chargement des produits...') : t('Choisir un produit ou une prestation')}</option>
-              {products.map((product) => <option key={product.id} value={product.id}>{product.title}</option>)}
-              <option value="CUSTOM">{t('Prestation sur mesure')}</option>
-            </select>
-          </label>
+          <label htmlFor={productReferenceInputId}>{t('Référence du produit')}{form.productId === null ? '' : ' *'}</label>
+          <div className="report-product-reference-search">
+            <input
+              id={productReferenceInputId}
+              type="text"
+              required={form.productId === 0}
+              value={productReference}
+              disabled={searchingProduct}
+              placeholder="PRD-000001"
+              aria-describedby={productSearchMessage ? `${productReferenceInputId}-message` : undefined}
+              onChange={(event) => {
+                setProductReference(event.target.value)
+                setSelectedProduct(null)
+                setProductSearchMessage('')
+                update('productId', 0)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  void searchProduct()
+                }
+              }}
+            />
+            <button type="button" className="outline-button" disabled={searchingProduct || !productReference.trim()} onClick={() => void searchProduct()}>
+              <Search size={16} aria-hidden="true" />{searchingProduct ? t('Recherche...') : t('Rechercher')}
+            </button>
+          </div>
+          <p className="commission-note">{t('Seules les offres configurées pour la vente accompagnée ou les deux parcours peuvent être sélectionnées.')}</p>
+          {productSearchMessage && <p className="form-error" id={`${productReferenceInputId}-message`} role="alert">{productSearchMessage}</p>}
+          {selectedProduct && <div className="report-product-reference-result" role="status">
+            <strong>{selectedProduct.reference}</strong><span>{selectedProduct.title}</span>
+          </div>}
+          <button type="button" className="outline-button report-custom-service-button" onClick={chooseCustomService}>
+            {t('Choisir une prestation sur mesure')}
+          </button>
+          {form.productId === null && <p className="commission-note">{t('Prestation sur mesure sélectionnée.')}</p>}
           {selectedProduct && <p className="commission-note">{t('Prix de l’offre')} : {selectedProduct.priceMode === 'FIXED' && selectedProduct.price !== null
             ? `${Number(selectedProduct.price).toLocaleString(language === 'en' ? 'en-US' : 'fr-FR')} Ar`
             : t('Sur devis')}</p>}
@@ -234,12 +281,11 @@ export default function CreateReportModal({ onClose, onSaved, user }: { onClose:
         </div>
 
         <div className="commission-total"><span>{t('Commission potentielle')}</span><strong>{estimatedCommission === null ? t('Indisponible') : `${estimatedCommission.toLocaleString(language === 'en' ? 'en-US' : 'fr-FR')} Ar`}</strong></div>
-        {products.length === 0 && !productsLoading && <p className="commission-note">{t('Aucun produit logiciel n’est publié pour le moment ; vous pouvez tout de même déclarer une prestation sur mesure.')}</p>}
         {error && <p className="form-error" role="alert">{error}</p>}
 
         <div className="modal-actions">
           <button type="button" className="outline-button" onClick={onClose} disabled={saving}>{t('Annuler')}</button>
-          <button className="primary-button" disabled={saving || productsLoading}>
+          <button className="primary-button" disabled={saving}>
             {saving ? t('Enregistrement...') : t('Enregistrer le rapport')}
           </button>
         </div>

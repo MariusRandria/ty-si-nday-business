@@ -1369,7 +1369,7 @@ export default function CommunityChat({ currentUserId, initialConversationId, in
           {startingRecording && <p className="chat-recording-status requesting" role="status" aria-live="polite"><i /> {t('Autorisez l’accès au microphone dans la fenêtre du navigateur…')}</p>}
           {recording && <p className="chat-recording-status" role="status" aria-live="polite"><i /> {t('Enregistrement vocal')} · {formatDuration(recordingSeconds)} / 05:00</p>}
           <p className="chat-privacy-note"><ShieldCheck size={14} /> {t('Vos messages sont visibles uniquement par les participants.')}</p>
-        </> : <div className="chat-welcome"><div className="chat-welcome-icon"><MessageCircle size={28} /></div><h3>{t('Votre espace de discussion')}</h3><p>{t('Sélectionnez une conversation ou choisissez un agent pour lui écrire.')}</p></div>}
+        </> : <div className="chat-welcome"><div className="chat-welcome-icon"><MessageCircle size={28} /></div><h3>{t('Vos conversations')}</h3><p>{t('Choisissez une conversation ou un agent pour lui écrire.')}</p></div>}
       </section>
     </div>
     {agentPickerOpen && <div className="chat-agent-picker-backdrop" onClick={() => setAgentPickerOpen(false)}>

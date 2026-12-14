@@ -4,16 +4,24 @@ import type { AuthRequest } from '../auth/auth.middleware.js'
 import { requireAdminTotp } from '../collaboration/admin-totp.js'
 import {
   confirmAdminMarketplacePayment,
+  createAgentMarketplaceProduct,
   createAdminMarketplaceProduct,
   createMarketplaceOrder,
+  deleteAgentMarketplaceProduct,
+  deleteAdminMarketplaceProduct,
+  getMarketplaceSellerAccess,
   getAdminMarketplacePaymentSettings,
   listAdminMarketplaceOrders,
   listAdminMarketplaceProducts,
+  listAgentMarketplaceProducts,
   listAgentMarketplaceOrders,
+  listAgentMarketplaceSales,
   listMarketplacePaymentSettings,
   listMarketplaceProducts,
   quoteAdminMarketplaceOrder,
   submitMarketplacePaymentReference,
+  updateAgentMarketplaceProduct,
+  updateAgentMarketplaceSaleStatus,
   updateAdminMarketplaceOrderStatus,
   updateAdminMarketplacePaymentSettings,
   updateAdminMarketplaceProduct,
@@ -48,6 +56,13 @@ marketplaceRouter.get('/payment-settings', listMarketplacePaymentSettings)
 marketplaceRouter.get('/orders', listAgentMarketplaceOrders)
 marketplaceRouter.post('/orders', createMarketplaceOrder)
 marketplaceRouter.patch('/orders/:id/payment-reference', submitMarketplacePaymentReference)
+marketplaceRouter.get('/seller/access', getMarketplaceSellerAccess)
+marketplaceRouter.get('/seller/products', listAgentMarketplaceProducts)
+marketplaceRouter.post('/seller/products', handleProductUpload, createAgentMarketplaceProduct)
+marketplaceRouter.patch('/seller/products/:id', handleProductUpload, updateAgentMarketplaceProduct)
+marketplaceRouter.delete('/seller/products/:id', deleteAgentMarketplaceProduct)
+marketplaceRouter.get('/seller/orders', listAgentMarketplaceSales)
+marketplaceRouter.patch('/seller/orders/:id/status', updateAgentMarketplaceSaleStatus)
 
 export const adminMarketplaceRouter = Router()
 adminMarketplaceRouter.get('/payment-settings', getAdminMarketplacePaymentSettings)
@@ -55,6 +70,7 @@ adminMarketplaceRouter.put('/payment-settings', requireAdminTotp, updateAdminMar
 adminMarketplaceRouter.get('/products', listAdminMarketplaceProducts)
 adminMarketplaceRouter.post('/products', handleProductUpload, createAdminMarketplaceProduct)
 adminMarketplaceRouter.patch('/products/:id', handleProductUpload, updateAdminMarketplaceProduct)
+adminMarketplaceRouter.delete('/products/:id', deleteAdminMarketplaceProduct)
 adminMarketplaceRouter.get('/orders', listAdminMarketplaceOrders)
 adminMarketplaceRouter.patch('/orders/:id/quote', requireAdminTotp, quoteAdminMarketplaceOrder)
 adminMarketplaceRouter.patch('/orders/:id/status', updateAdminMarketplaceOrderStatus)

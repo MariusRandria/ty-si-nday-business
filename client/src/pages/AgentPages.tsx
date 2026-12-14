@@ -35,7 +35,7 @@ export function DashboardPage({ reports, user, onNewReport, onViewReports }: { r
     { key: 'REJETE', label: t('Rejeté') },
   ]
   return <div className="agent-dashboard">
-    <section className="welcome-row agent-dashboard-welcome"><div><p className="eyebrow">{t('ESPACE AGENT')}</p><h1>{t('')} {firstName} <span></span></h1><p className="intro">{t('Retrouvez ici votre activité et vos résultats.')}</p></div><button className="primary-button" onClick={onNewReport}><FilePlus2 size={17} aria-hidden="true" /> {t('Nouveau rapport')}</button></section>
+    <section className="welcome-row agent-dashboard-welcome"><div><p className="eyebrow">{t('ESPACE AGENT')}</p><h1>{t('')} {firstName} <span></span></h1><p className="intro">{t('Consultez vos rapports et le résumé de votre activité.')}</p></div><button className="primary-button" onClick={onNewReport}><FilePlus2 size={17} aria-hidden="true" /> {t('Nouveau rapport')}</button></section>
     {statsError && <p className="settings-error" role="alert">{statsError}</p>}
     <section className="metric-grid agent-dashboard-metrics" aria-label={t('Indicateurs clés')}>
       <Metric label={t('Solde disponible')} value={stats ? money(stats.availableBalance, language) : '—'} suffix="Ar" note={t('Après retraits payés et en cours')} />
@@ -220,7 +220,7 @@ export function ProfilePage({ user, onUserUpdate }: { user: SessionUser; onUserU
       <div>
         <p className="eyebrow">{t('MON ESPACE')}</p>
         <h1>{t('Mon profil')}</h1>
-        <p className="intro">{t('Gérez votre identité professionnelle et partagez vos coordonnées.')}</p>
+        <p className="intro">{t('Modifiez votre profil et vos coordonnées.')}</p>
       </div>
       <div className="agent-profile-header-meta">
         <span className={`agent-profile-status ${user.status === 'ACTIF' ? 'is-active' : ''}`}><i />{user.status === 'ACTIF' ? t('Compte actif') : t(user.status)}</span>
@@ -257,7 +257,7 @@ export function ProfilePage({ user, onUserUpdate }: { user: SessionUser; onUserU
         <div className="agent-profile-section-heading">
           <span className="section-kicker">{t('MES COORDONNÉES')}</span>
           <h2 id="agent-profile-contact-title">{t('Informations professionnelles')}</h2>
-          <p>{t('Retrouvez ici vos informations de contact.')}</p>
+          <p>{t('Ces coordonnées apparaissent sur votre profil.')}</p>
         </div>
         <div className="agent-profile-contact-list">
           <div className="profile-contact-item agent-profile-contact-item"><span className="profile-contact-icon"><Mail size={17} aria-hidden="true" /></span><span><small>{t('Email professionnel')}</small><strong>{user.email}</strong></span></div>
@@ -270,9 +270,9 @@ export function ProfilePage({ user, onUserUpdate }: { user: SessionUser; onUserU
     <section className="badge-generator panel agent-profile-badge">
       <div className="badge-generator-copy">
         <span className="badge-generator-icon"><QrCode size={21} aria-hidden="true" /></span>
-        <p className="eyebrow">{t('VOTRE IDENTITÉ, PARTOUT AVEC VOUS')}</p>
-        <h2>{t('Un badge à votre image')}</h2>
-        <p>{t('Partagez facilement vos coordonnées professionnelles grâce à votre badge personnalisé et son QR code.')}</p>
+        <p className="eyebrow">{t('VOTRE BADGE PROFESSIONNEL')}</p>
+        <h2>{t('Votre badge professionnel')}</h2>
+        <p>{t('Utilisez le QR code de votre badge pour partager vos coordonnées.')}</p>
         <div className="badge-generator-benefit"><BadgeCheck size={16} aria-hidden="true" /><span>{t('Vos coordonnées prêtes à être enregistrées en un scan')}</span></div>
         {badgeError && <p className="badge-generator-error" role="alert">{badgeError}</p>}
         <button className="primary-button" type="button" onClick={() => void downloadBadge()} disabled={downloadingBadge}>
@@ -296,7 +296,7 @@ export function ProfilePage({ user, onUserUpdate }: { user: SessionUser; onUserU
             </div>
             {qrCode && <div className="agent-badge-qr"><img src={qrCode} alt={t('QR code pour enregistrer les coordonnées de l’agent')} /><span>{t('Scanner pour enregistrer')}</span></div>}
           </div>
-          <div className="agent-badge-footer">{t('Ensemble pour vos projets')}</div>
+          <div className="agent-badge-footer">{t('À vos côtés pour vos projets')}</div>
         </article>
         <span className="badge-preview-caption">{t('APERÇU DE VOTRE BADGE')}</span>
       </div>
@@ -360,7 +360,7 @@ function drawAgentBadge(
   context.font = '700 30px Arial'
   context.fillText(language === 'en' ? 'TEAM' : 'ÉQUIPE', width / 2, portrait ? 525 : 510)
   context.fillStyle = '#1e1b4b'
-  drawFittedBadgeText(context, details.fullName, width / 2, portrait ? 595 : 580, 780, 68, 42, 'Archivo, sans-serif')
+  drawFittedBadgeText(context, details.fullName, width / 2, portrait ? 595 : 580, 780, 68, 42, 'Manrope, sans-serif')
   context.fillStyle = '#6b7280'
   context.font = '28px Arial'
   context.fillText(language === 'en' ? 'Sales agent' : 'Agent commercial', width / 2, portrait ? 650 : 635)
@@ -401,7 +401,7 @@ function drawAgentBadge(
   context.fill()
   context.fillStyle = '#ffffff'
   context.font = 'italic 34px Arial'
-  context.fillText(language === 'en' ? 'Together for your projects' : 'Ensemble pour vos projets', width / 2, 1320)
+  context.fillText(language === 'en' ? 'By your side on your projects' : 'À vos côtés pour vos projets', width / 2, 1320)
   context.restore()
 }
 
@@ -481,12 +481,12 @@ export function WalletPage() {
   }
 
   const history = [
-    ...(stats?.transactions ?? []).map((item) => ({ id: `t-${item.id}`, type: 'transaction', amount: item.amount, label: item.note || (item.reportName ? `${t('Gain rapport :')} ${item.reportName}` : t('Transaction')), createdAt: item.createdAt, status: item.type })),
+    ...(stats?.transactions ?? []).map((item) => ({ id: `t-${item.id}`, type: 'transaction', amount: item.amount, label: item.note || (item.reportName ? `${t('Gain rapport :')} ${item.reportName}` : item.type === 'GAIN_VENTE_RAPIDE' ? t('Commission vente rapide') : t('Transaction')), createdAt: item.createdAt, status: item.type === 'GAIN_VENTE_RAPIDE' ? 'Gain vente rapide' : item.type })),
     ...(stats?.withdrawals ?? []).map((item) => ({ id: `w-${item.id}`, type: 'withdrawal', amount: -item.amount, label: `${t('Retrait')} ${item.operator} · ${item.phoneNumber}`, createdAt: item.createdAt, status: item.status })),
   ].sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime())
 
   return <>
-    <section className="page-heading"><div><p className="eyebrow">{t('MES FINANCES')}</p><h1>{t('Portefeuille')}</h1><p className="intro">{t('Vos commissions disponibles sont créditées ici. Demandez un retrait lorsque vous le souhaitez.')}</p></div><button className="primary-button" disabled={!stats || stats.availableBalance < stats.withdrawalMinimum} onClick={() => { setError(''); setWithdrawOpen(true) }}>{t('Demander un retrait')}</button></section>
+    <section className="page-heading"><div><p className="eyebrow">{t('MES FINANCES')}</p><h1>{t('Portefeuille')}</h1><p className="intro">{t('Consultez votre solde et vos commissions. Vous pouvez demander un retrait à tout moment.')}</p></div><button className="primary-button" disabled={!stats || stats.availableBalance < stats.withdrawalMinimum} onClick={() => { setError(''); setWithdrawOpen(true) }}>{t('Demander un retrait')}</button></section>
     {error && <div className="form-error" role="alert">{error}</div>}
     <div className="wallet-grid"><article className="wallet-balance"><span>{t('Solde disponible')}</span><strong>{stats ? money(stats.availableBalance, language) : '—'} <small>Ar</small></strong><p>{t('Après retraits en attente; minimum :')} {stats ? money(stats.withdrawalMinimum, language) : '—'} Ar</p></article><article className="metric"><span className="metric-label">{t('Retraits en attente')}</span><div className="metric-value"><strong>{stats ? money(stats.pendingWithdrawals, language) : '—'}</strong><small>Ar</small></div><span className="metric-note">{t('Demandés ou approuvés')}</span></article><article className="metric"><span className="metric-label">{t('Total retiré')}</span><div className="metric-value"><strong>{stats ? money(stats.totalWithdrawn, language) : '—'}</strong><small>Ar</small></div><span className="metric-note">{t('Paiements confirmés')}</span></article></div>
     <section className="panel reports-panel"><div className="panel-heading"><h2>{t('Historique du portefeuille')}</h2></div>{history.length ? <div className="transaction-list">{history.map((item) => <div key={item.id}><span className={`transaction-icon ${item.type === 'transaction' ? 'gain' : 'withdrawal'}`}>{item.type === 'transaction' ? '＋' : '↗'}</span><strong>{item.label}<small>{new Date(item.createdAt).toLocaleDateString(language === 'en' ? 'en-US' : 'fr-FR')} · {t(item.status)}</small></strong><b className={item.amount >= 0 ? 'gain-text' : ''}>{item.amount > 0 ? '+' : ''}{money(item.amount, language)} Ar</b></div>)}</div> : <div className="empty-state">{t('Aucune transaction ni demande de retrait enregistrée.')}</div>}</section>

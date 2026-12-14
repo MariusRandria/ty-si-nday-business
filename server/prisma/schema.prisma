@@ -53,6 +53,17 @@ enum ProductPriceMode {
   QUOTE
 }
 
+enum ProductType {
+  SERVICE
+  PRODUCT
+}
+
+enum ProductSalesProcess {
+  ACCOMPANIED
+  QUICK
+  BOTH
+}
+
 enum MarketplaceProductStatus {
   BROUILLON
   PUBLIE
@@ -113,7 +124,16 @@ enum ReportType {
 
 enum TransactionType {
   GAIN_RAPPORT
+  GAIN_VENTE_RAPIDE
   AJUSTEMENT
+}
+
+enum QuickSaleStatus {
+  NEW
+  CONTACTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
 }
 
 enum WithdrawalStatus {
@@ -256,11 +276,15 @@ model User {
   activationTokens                    ActivationToken[]
   refreshTokens                       RefreshToken[]
   createdProducts                     Product[]                           @relation("ProductCreator")
+  quickSales                          QuickSale[]                         @relation("QuickSaleAgent")
+  completedQuickSales                 QuickSale[]                         @relation("QuickSaleCompleter")
   productViews                        ProductView[]
   createdMarketplaceProducts          MarketplaceProduct[]                @relation("MarketplaceProductCreator")
   marketplaceOrders                   MarketplaceOrder[]                  @relation("MarketplaceOrderAgent")
+  marketplaceSales                    MarketplaceOrder[]                  @relation("MarketplaceOrderSeller")
   paidMarketplaceOrders               MarketplaceOrder[]                  @relation("MarketplaceOrderPaidBy")
   updatedMarketplaceOrders            MarketplaceOrder[]                  @relation("MarketplaceOrderUpdatedBy")
+  quickSalesPaid                      QuickSale[]                         @relation("QuickSalePaidBy")
   reportHistories                     ReportStatusHistory[]
   transactions                        Transaction[]
   withdrawals                         Withdrawal[]
@@ -448,6 +472,8 @@ model RefreshToken {
 
 model Product {
   id             Int           @id @default(autoincrement())
+  type           ProductType   @default(SERVICE) @map("type")
+  salesProcess   ProductSalesProcess @default(ACCOMPANIED) @map("sales_process")
   title          String        @db.VarChar(200)
   slug           String        @unique @db.VarChar(220)
   description    String        @db.Text
@@ -469,10 +495,49 @@ model Product {
   creator        User          @relation("ProductCreator", fields: [createdBy], references: [id])
   files          ProductFile[]
   views          ProductView[]
+  quickSales     QuickSale[]
   reports        Report[]
 
   @@index([status])
+  @@index([status, salesProcess, id], map: "products_quick_sales_catalog_idx")
+  @@fulltext([title], map: "products_quick_sale_title_fts")
   @@map("products")
+}
+
+model QuickSale {
+  id                     Int                      @id @default(autoincrement())
+  agentId                Int                      @map("agent_id")
+  productId              Int                      @map("product_id")
+  requestToken           String                   @unique @map("request_token") @db.Char(36)
+  productTitle           String                   @map("product_title") @db.VarChar(200)
+  customerNameCiphertext String                   @map("customer_name_ciphertext") @db.Text
+  customerPhoneCiphertext String                  @map("customer_phone_ciphertext") @db.Text
+  customerEmailCiphertext String?                 @map("customer_email_ciphertext") @db.Text
+  customerCityCiphertext String                   @map("customer_city_ciphertext") @db.Text
+  deliveryAddressCiphertext String?               @map("delivery_address_ciphertext") @db.Text
+  agentNoteCiphertext    String?                  @map("agent_note_ciphertext") @db.Text
+  quantity               Int                      @default(1)
+  unitPrice              BigInt                   @map("unit_price") @db.BigInt
+  totalAmount            BigInt                   @map("total_amount") @db.BigInt
+  commissionAmount       BigInt                   @map("commission_amount") @db.BigInt
+  status                 QuickSaleStatus          @default(NEW)
+  paymentMethod          MarketplacePaymentMethod? @map("payment_method")
+  paymentReference       String?                  @map("payment_reference") @db.VarChar(100)
+  completedAt            DateTime?                @map("completed_at")
+  paidAt                 DateTime?                @map("paid_at")
+  completedById          Int?                     @map("completed_by_id")
+  paidById               Int?                     @map("paid_by_id")
+  createdAt              DateTime                 @default(now()) @map("created_at")
+  updatedAt              DateTime                 @updatedAt @map("updated_at")
+  agent                  User                     @relation("QuickSaleAgent", fields: [agentId], references: [id], onDelete: Restrict)
+  product                Product                  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  completedBy            User?                    @relation("QuickSaleCompleter", fields: [completedById], references: [id], onDelete: Restrict)
+  paidBy                 User?                    @relation("QuickSalePaidBy", fields: [paidById], references: [id], onDelete: Restrict)
+  commissionTransaction  Transaction?
+
+  @@index([agentId, createdAt])
+  @@index([status, createdAt])
+  @@map("quick_sales")
 }
 
 model ProductCommissionRule {
@@ -554,6 +619,7 @@ model MarketplaceProductVariant {
 model MarketplaceOrder {
   id                  Int                       @id @default(autoincrement())
   agentId             Int                       @map("agent_id")
+  sellerId            Int?                      @map("seller_id")
   status              MarketplaceOrderStatus    @default(DEMANDEE)
   paymentStatus       MarketplacePaymentStatus  @default(A_CONFIRMER) @map("payment_status")
   deliveryMethod      MarketplaceDeliveryMethod @map("delivery_method")
@@ -577,11 +643,13 @@ model MarketplaceOrder {
   createdAt           DateTime                  @default(now()) @map("created_at")
   updatedAt           DateTime                  @updatedAt @map("updated_at")
   agent               User                      @relation("MarketplaceOrderAgent", fields: [agentId], references: [id])
+  seller              User?                     @relation("MarketplaceOrderSeller", fields: [sellerId], references: [id], onDelete: SetNull)
   paidBy              User?                     @relation("MarketplaceOrderPaidBy", fields: [paidById], references: [id], onDelete: SetNull)
   updatedBy           User?                     @relation("MarketplaceOrderUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   items               MarketplaceOrderItem[]
 
   @@index([agentId, createdAt])
+  @@index([sellerId, createdAt])
   @@index([status, createdAt])
   @@index([paymentStatus, createdAt])
   @@index([paymentStatus, paymentExpiresAt])
@@ -1088,10 +1156,12 @@ model Transaction {
   type      TransactionType
   amount    BigInt          @db.BigInt
   reportId  Int?            @unique @map("report_id")
+  quickSaleId Int?          @unique @map("quick_sale_id")
   note      String?         @db.Text
   createdAt DateTime        @default(now()) @map("created_at")
   agent     User            @relation(fields: [agentId], references: [id])
   report    Report?         @relation(fields: [reportId], references: [id])
+  quickSale QuickSale?      @relation(fields: [quickSaleId], references: [id], onDelete: Restrict)
 
   @@index([agentId, createdAt])
   @@map("transactions")
@@ -1105,6 +1175,8 @@ model Withdrawal {
   operator         String           @db.VarChar(50)
   phoneNumber      String           @map("phone_number") @db.VarChar(30)
   paymentReference String?          @map("payment_reference") @db.VarChar(100)
+  paymentProofFilename String?      @map("payment_proof_filename") @db.VarChar(100)
+  paymentProofMimeType String?      @map("payment_proof_mime_type") @db.VarChar(100)
   decidedBy        Int?             @map("decided_by")
   decidedAt        DateTime?        @map("decided_at")
   rejectReason     String?          @map("reject_reason") @db.Text

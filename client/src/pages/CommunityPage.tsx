@@ -27,6 +27,7 @@ import { SubscriberBadge } from '../components/ui/SubscriberBadge'
 import { AgentPresenceDot } from '../components/ui/AgentPresence'
 import { ContentReactionBar, EmojiPicker } from '../components/ui/EmojiTools'
 import { CommunityPostGallery } from '../components/CommunityPostGallery'
+import { AdvertisementSidebar } from '../components/ads/AdvertisementSidebar'
 import { useI18n } from '../i18n'
 import { formatAntananarivoDate } from '../utils/collaboration-ui'
 
@@ -485,7 +486,7 @@ export default function CommunityPage({ onOpenChat, onOpenAccessRequests, focusP
   return <>
     <section className="community-hero">
       <div className="community-hero-visual" aria-hidden="true"><img src="/community-hero.png" alt="" fetchPriority="high" /></div>
-      <div className="community-hero-copy"><span className="community-hero-kicker">{t('COMMUNAUTÉ TY SY NDAY')}</span><h1>{t('Partageons, grandissons')}<br />{t('ensemble.')}</h1><p>{t('Échangez avec les agents, partagez vos réussites et découvrez les opportunités de notre réseau.')}</p><button type="button" className="community-hero-button" onClick={() => onOpenChat()}><MessageCircle size={17} aria-hidden="true" /> {t('Écrire à un agent')} <ArrowRight size={16} aria-hidden="true" /></button></div>
+      <div className="community-hero-copy"><span className="community-hero-kicker">{t('COMMUNAUTÉ TY SY NDAY')}</span><h1>{t('Échangez avec les autres agents')}</h1><p>{t('Posez vos questions et partagez vos conseils avec le réseau.')}</p><button type="button" className="community-hero-button" onClick={() => onOpenChat()}><MessageCircle size={17} aria-hidden="true" /> {t('Écrire à un agent')} <ArrowRight size={16} aria-hidden="true" /></button></div>
       <div className="community-hero-stats"><span><strong>{feed.posts.length}</strong> {t('échanges')}</span><i /> <span><strong>{feed.offers.length}</strong> {t('offres actives')}</span></div>
     </section>
     <div className="community-body-layout">
@@ -679,6 +680,7 @@ export default function CommunityPage({ onOpenChat, onOpenAccessRequests, focusP
             </button>
           )}
         </section>
+        <AdvertisementSidebar />
         <section className="community-side-tip">
           <span className="community-side-tip-label">{t('À SAVOIR')}</span>
           <p>{t('Vérifiez le score de confiance et les ventes réussies avant d’accorder un accès.')}</p>

@@ -47,7 +47,7 @@ export default function ReportsPage({ reports, onNewReport }: { reports: Report[
         <div>
           <p className="eyebrow">{t('SUIVI DE PROSPECTION')}</p>
           <h1>{t('Mes rapports')}</h1>
-          <p className="intro">{t('Suivez le traitement et le versement de vos commissions. Les montants restent estimatifs jusqu’à la validation.')}</p>
+          <p className="intro">{t('Consultez l’état de vos rapports et le détail de vos commissions. Les montants restent provisoires jusqu’à validation.')}</p>
         </div>
         <button className="primary-button" type="button" onClick={onNewReport}>
           <Plus size={18} aria-hidden="true" />

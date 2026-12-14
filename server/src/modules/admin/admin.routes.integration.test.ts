@@ -95,22 +95,26 @@ test('withdrawal payment confirmation requires a fresh admin TOTP', { skip: !ena
   })
   const token = jwt.sign({ id: admin.id, role: 'ADMIN', status: 'ACTIF' }, env.jwtSecret, { expiresIn: '10m' })
   const path = '/api/admin/withdrawals/2147483647'
-  const headers = {
-    authorization: `Bearer ${token}`,
-    'content-type': 'application/json',
-  }
+  const headers = { authorization: `Bearer ${token}` }
 
   const unrelatedDecision = await fetch(`${baseUrl}${path}`, {
     method: 'PATCH',
-    headers,
+    headers: { ...headers, 'content-type': 'application/json' },
     body: JSON.stringify({ status: 'INVALID' }),
   })
   assert.equal(unrelatedDecision.status, 400)
 
+  const paymentBody = () => {
+    const form = new FormData()
+    form.append('status', 'PAYE')
+    form.append('paymentReference', 'PAY-12345')
+    form.append('proof', new Blob(['%PDF-1.4\n'], { type: 'application/pdf' }), 'payment-proof.pdf')
+    return form
+  }
   const payment = await fetch(`${baseUrl}${path}`, {
     method: 'PATCH',
     headers,
-    body: JSON.stringify({ status: 'PAYE', paymentReference: 'PAY-12345' }),
+    body: paymentBody(),
   })
   assert.equal(payment.status, 403)
   const payload = await payment.json() as { error?: string }
@@ -120,14 +124,14 @@ test('withdrawal payment confirmation requires a fresh admin TOTP', { skip: !ena
   const authenticatedPayment = await fetch(`${baseUrl}${path}`, {
     method: 'PATCH',
     headers: { ...headers, 'x-admin-totp': code },
-    body: JSON.stringify({ status: 'PAYE', paymentReference: 'PAY-12345' }),
+    body: paymentBody(),
   })
   assert.ok([409, 503].includes(authenticatedPayment.status))
 
   const reusedCodePayment = await fetch(`${baseUrl}${path}`, {
     method: 'PATCH',
     headers: { ...headers, 'x-admin-totp': code },
-    body: JSON.stringify({ status: 'PAYE', paymentReference: 'PAY-12345' }),
+    body: paymentBody(),
   })
   assert.equal(reusedCodePayment.status, 403)
   const reusedCodePayload = await reusedCodePayment.json() as { error?: string }

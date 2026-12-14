@@ -8,6 +8,7 @@ import {
   MapPinned,
   UsersRound,
   WalletCards,
+  ShoppingCart,
 } from 'lucide-react'
 import type { View } from '../../types/report'
 import { useI18n } from '../../i18n'
@@ -17,6 +18,7 @@ type MobileBottomNavProps = {
   view: View
   onNavigate: (view: View) => void
   pendingRequestCount?: number
+  cartCount?: number
 }
 
 const agentItems: { id: View; label: string; icon: typeof BarChart3 }[] = [
@@ -25,6 +27,7 @@ const agentItems: { id: View; label: string; icon: typeof BarChart3 }[] = [
   { id: 'collaboration-closer-accesses', label: 'Mes accès', icon: BriefcaseBusiness },
   { id: 'collaboration-requests', label: 'Demandes', icon: Inbox },
   { id: 'reports', label: 'Rapports', icon: ClipboardList },
+  { id: 'quick-sales', label: 'Ventes rapides', icon: ShoppingCart },
   { id: 'commissions', label: 'Commissions', icon: WalletCards },
 ]
 
@@ -32,6 +35,7 @@ const adminItems: { id: View; label: string; icon: typeof LayoutDashboard }[] = 
   { id: 'admin-dashboard', label: 'Accueil', icon: LayoutDashboard },
   { id: 'admin-applications', label: 'Inscriptions', icon: UsersRound },
   { id: 'admin-reports', label: 'Rapports', icon: ClipboardCheck },
+  { id: 'admin-quick-sales', label: 'Ventes rapides', icon: ShoppingCart },
   { id: 'admin-withdrawals', label: 'Retraits', icon: WalletCards },
 ]
 

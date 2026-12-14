@@ -30,6 +30,9 @@ export type GoogleAuthInput = {
 
 export type Product = {
   id: number
+  reference: string
+  type: 'SERVICE' | 'PRODUCT'
+  salesProcess: 'ACCOMPANIED' | 'QUICK' | 'BOTH'
   title: string
   description: string
   targetAudience: string
@@ -50,6 +53,8 @@ export type Product = {
 export type ProductMedia = { id: number; fileUrl: string; fileName: string }
 export type AdminProduct = Product & { slug: string; publishedAt: string | null; createdAt: string }
 export type CreateProductInput = {
+  type: Product['type']
+  salesProcess: Product['salesProcess']
   title: string
   description: string
   targetAudience: string
@@ -83,12 +88,15 @@ export type AdminMarketplacePaymentSettings = {
   instructions: string
 }
 export type MarketplaceVariant = { id: number; label: string; stock: number; isActive?: boolean }
-export type MarketplaceProduct = { id: number; title: string; category: string; description: string; price: string; imageUrl: string | null; status: MarketplaceProductStatus; publishedAt: string | null; variants: MarketplaceVariant[] }
+export type MarketplaceSeller = { id: number; firstName: string; lastName: string; phone?: string }
+export type MarketplaceSellerAccess = { eligible: boolean }
+export type MarketplaceProduct = { id: number; title: string; category: string; description: string; price: string; imageUrl: string | null; status: MarketplaceProductStatus; publishedAt: string | null; variants: MarketplaceVariant[]; seller?: MarketplaceSeller | null }
 export type MarketplaceProductInput = { title: string; category: string; description: string; price: number; status: MarketplaceProductStatus; variants: Array<{ id?: number; label: string; stock: number }> }
 export type MarketplaceOrderItem = { id: number; productId: number | null; variantId: number | null; productName: string; variantLabel: string; quantity: number; unitPrice: string; lineTotal: string }
 export type MarketplaceOrder = {
   id: number
   agentId: number
+  sellerId: number | null
   status: MarketplaceOrderStatus
   paymentStatus: 'A_CONFIRMER' | 'PAYE'
   deliveryMethod: MarketplaceDeliveryMethod
@@ -111,7 +119,58 @@ export type MarketplaceOrder = {
   updatedAt: string
   items: MarketplaceOrderItem[]
   agent?: { id: number; email: string; agentProfile: { firstName: string; lastName: string; phone: string; city: string } | null }
+  seller?: { id: number; agentProfile: { firstName: string; lastName: string; phone: string } | null } | null
   paidBy?: { id: number; email: string } | null
+}
+export type QuickSaleStatus = 'NEW' | 'CONTACTED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
+export type QuickSaleProductOption = {
+  id: number
+  reference: string
+  title: string
+  price: string
+  fullCycleCommissionAmount: string
+}
+export type QuickSaleProductOptionPage = {
+  items: QuickSaleProductOption[]
+  nextCursor: string | null
+  hasMore: boolean
+}
+export type QuickSale = {
+  id: number
+  productId: number
+  productTitle: string
+  customerName: string
+  customerPhone: string
+  customerEmail: string | null
+  customerCity: string
+  deliveryAddress: string | null
+  agentNote: string | null
+  quantity: number
+  unitPrice: string
+  totalAmount: string
+  commissionAmount: string
+  status: QuickSaleStatus
+  paymentMethod: MarketplacePaymentMethod | null
+  paymentReference: string | null
+  completedAt: string | null
+  paidAt: string | null
+  createdAt: string
+  updatedAt: string
+  commissionCredited: boolean
+  agent?: { id: number; email: string; agentProfile: { firstName: string; lastName: string; phone: string; city: string } | null }
+  completedBy?: { id: number; email: string } | null
+  paidBy?: { id: number; email: string } | null
+}
+export type CreateQuickSaleInput = {
+  productId: number
+  requestToken: string
+  customerName: string
+  customerPhone: string
+  customerEmail?: string
+  customerCity: string
+  deliveryAddress?: string
+  agentNote?: string
+  quantity: number
 }
 export type ProspectContact = {
   id: number
@@ -164,7 +223,7 @@ export type AdminDashboardData = {
   financeTrend: { date: string; commissions: number; withdrawals: number; marketplace: number }[]
   recentActivity: { id: string; kind: string; title: string; detail: string; status: string; createdAt: string; view: string }[]
 }
-export type SearchResult = { id: string; title: string; detail: string; view: string }
+export type SearchResult = { id: string; title: string; detail: string; view: string; agentId?: number }
 export type SessionUser = { id: number; email: string; role: 'AGENT' | 'ADMIN' | 'SUPER_ADMIN' | 'SALES_REVIEWER' | 'SALES_SIGNER'; status: string; profile: { firstName: string; lastName: string; phone?: string; city?: string; imageUrl?: string | null } | null }
 export type AgentStats = {
   reportCounts: Record<string, number>
@@ -639,7 +698,7 @@ export type AdminReport = Report & {
   statusHistory?: ValidationHistoryEntry[]
   commissionAmount?: number
 }
-export type AdminWithdrawal = { id: number; amount: string | number; status: string; operator: string; phoneNumber: string; createdAt: string; agent: { agentProfile?: { firstName: string; lastName: string } | null } }
+export type AdminWithdrawal = { id: number; amount: string | number; status: string; operator: string; phoneNumber: string; createdAt: string; paymentProofMimeType?: string | null; agent: { agentProfile?: { firstName: string; lastName: string } | null } }
 export type CommunityAuthor = { id: number; role?: 'AGENT' | 'ADMIN' | 'SUPER_ADMIN' | 'SALES_REVIEWER' | 'SALES_SIGNER'; lastActiveAt?: string | null; agentProfile: { firstName: string; lastName: string; imageUrl?: string | null } | null; isSubscriber: boolean }
 export type ContentReactionEmoji = '👍' | '😂' | '😮' | '😢' | '🙏' | '🔥' | '🎉' | '👏' | '💯' | '🤔'
 export type ContentReaction = { emoji: ContentReactionEmoji; count: number; reactedByMe: boolean }
@@ -737,6 +796,26 @@ const api = {
     const payload = await readJsonPayload<{ token?: string; user?: SessionUser; error?: string }>(response)
     if (!response.ok || !payload.token || !payload.user) throw new Error(payload.error ?? 'Connexion impossible')
     return { token: payload.token, user: payload.user }
+  },
+  async requestPasswordReset(email: string): Promise<string> {
+    const response = await apiFetch('/api/auth/password/forgot', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    })
+    const payload = await readJsonPayload<{ message?: string; error?: string }>(response)
+    if (!response.ok || !payload.message) throw new Error(payload.error ?? 'Impossible de demander la réinitialisation.')
+    return payload.message
+  },
+  async resetPassword(email: string, token: string, password: string): Promise<string> {
+    const response = await apiFetch('/api/auth/password/reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, token, password }),
+    })
+    const payload = await readJsonPayload<{ message?: string; error?: string }>(response)
+    if (!response.ok || !payload.message) throw new Error(payload.error ?? 'Impossible de réinitialiser le mot de passe.')
+    return payload.message
   },
   async changePassword(currentPassword: string, newPassword: string): Promise<void> {
     const response = await apiFetch('/api/auth/password/change', {
@@ -1086,6 +1165,12 @@ const api = {
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger le catalogue')
     return payload.data
   },
+  async searchProductByReference(reference: string): Promise<Product | null> {
+    const response = await apiFetch(`/api/products/search?reference=${encodeURIComponent(reference)}`, { headers: authHeaders() })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: Product | null; error?: string }
+    if (!response.ok || payload.data === undefined) throw new Error(payload.error ?? 'Impossible de rechercher cette référence.')
+    return payload.data
+  },
   async registerProductView(productId: number): Promise<number> {
     const response = await apiFetch(`/api/products/${productId}/view`, { method: 'POST', headers: authHeaders() })
     const payload = await readJsonPayloadOrEmpty(response) as { data?: { visitorCount: number }; error?: string }
@@ -1120,7 +1205,7 @@ const api = {
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger vos commandes.')
     return payload.data
   },
-  async createMarketplaceOrder(input: { items: Array<{ variantId: number; quantity: number }>; deliveryMethod: MarketplaceDeliveryMethod; paymentMethod: MarketplacePaymentMethod; deliveryAddress?: string; agentNote?: string }): Promise<MarketplaceOrder> {
+  async createMarketplaceOrder(input: { items: Array<{ variantId: number; quantity: number }>; deliveryMethod: MarketplaceDeliveryMethod; paymentMethod?: MarketplacePaymentMethod; deliveryAddress?: string; agentNote?: string }): Promise<MarketplaceOrder> {
     const response = await apiFetch('/api/marketplace/orders', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(input) })
     const payload = await readJsonPayloadOrEmpty(response) as { data?: MarketplaceOrder; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible d’enregistrer votre commande.')
@@ -1130,6 +1215,57 @@ const api = {
     const response = await apiFetch(`/api/marketplace/orders/${id}/payment-reference`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ paymentReference, ...(paymentMethod ? { paymentMethod } : {}) }) })
     const payload = await readJsonPayloadOrEmpty(response) as { data?: MarketplaceOrder; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible d’envoyer la référence de transaction.')
+    return payload.data
+  },
+  async marketplaceSellerAccess(): Promise<MarketplaceSellerAccess> {
+    const response = await apiFetch('/api/marketplace/seller/access', { headers: authHeaders() })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: MarketplaceSellerAccess; error?: string }
+    if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de vérifier l’accès vendeur.')
+    return payload.data
+  },
+  async marketplaceSellerProducts(): Promise<MarketplaceProduct[]> {
+    const response = await apiFetch('/api/marketplace/seller/products', { headers: authHeaders() })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: MarketplaceProduct[]; error?: string }
+    if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger vos articles.')
+    return payload.data
+  },
+  async saveMarketplaceSellerProduct(input: MarketplaceProductInput, image?: File, id?: number): Promise<MarketplaceProduct> {
+    const body = new FormData()
+    body.append('title', input.title)
+    body.append('category', input.category)
+    body.append('description', input.description)
+    body.append('price', String(input.price))
+    body.append('status', input.status)
+    body.append('variants', JSON.stringify(input.variants))
+    if (image) body.append('image', image)
+    const response = await apiFetch(id ? `/api/marketplace/seller/products/${id}` : '/api/marketplace/seller/products', {
+      method: id ? 'PATCH' : 'POST',
+      headers: authHeaders(),
+      body,
+    })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: MarketplaceProduct; error?: string }
+    if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible d’enregistrer votre article.')
+    return payload.data
+  },
+  async deleteMarketplaceSellerProduct(id: number): Promise<void> {
+    const response = await apiFetch(`/api/marketplace/seller/products/${id}`, { method: 'DELETE', headers: authHeaders() })
+    const payload = await readJsonPayloadOrEmpty(response) as { error?: string }
+    if (!response.ok) throw new Error(payload.error ?? 'Impossible de supprimer votre article.')
+  },
+  async marketplaceSellerOrders(): Promise<MarketplaceOrder[]> {
+    const response = await apiFetch('/api/marketplace/seller/orders', { headers: authHeaders() })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: MarketplaceOrder[]; error?: string }
+    if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger vos ventes.')
+    return payload.data
+  },
+  async updateMarketplaceSellerOrder(id: number, status: MarketplaceOrderStatus): Promise<MarketplaceOrder> {
+    const response = await apiFetch(`/api/marketplace/seller/orders/${id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      body: JSON.stringify({ status }),
+    })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: MarketplaceOrder; error?: string }
+    if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de mettre à jour cette vente.')
     return payload.data
   },
   async adminMarketplacePaymentSettings(): Promise<AdminMarketplacePaymentSettings> {
@@ -1171,6 +1307,11 @@ const api = {
     const payload = await readJsonPayloadOrEmpty(response) as { data?: MarketplaceProduct; error?: string }
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible d’enregistrer cet article.')
     return payload.data
+  },
+  async deleteAdminMarketplaceProduct(id: number): Promise<void> {
+    const response = await apiFetch(`/api/admin/marketplace/products/${id}`, { method: 'DELETE', headers: authHeaders() })
+    const payload = await readJsonPayloadOrEmpty(response) as { error?: string }
+    if (!response.ok) throw new Error(payload.error ?? 'Impossible de supprimer cet article.')
   },
   async adminMarketplaceOrders(): Promise<MarketplaceOrder[]> {
     const response = await apiFetch('/api/admin/marketplace/orders', { headers: authHeaders() })
@@ -1232,7 +1373,55 @@ const api = {
     if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de créer le produit')
     return payload.data
   },
+  async quickSaleProductOptions(search = '', cursor?: string): Promise<QuickSaleProductOptionPage> {
+    const params = new URLSearchParams()
+    if (search.trim()) params.set('q', search.trim())
+    if (cursor) params.set('cursor', cursor)
+    const query = params.toString()
+    const response = await apiFetch(`/api/quick-sales/products${query ? `?${query}` : ''}`, { headers: authHeaders() })
+    const payload = await readJsonPayloadOrEmpty(response) as { data?: QuickSaleProductOptionPage; error?: string }
+    if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de rechercher les offres rapides.')
+    return payload.data
+  },
+  async quickSales(): Promise<QuickSale[]> {
+    const response = await apiFetch('/api/quick-sales', { headers: authHeaders() })
+    const payload = await readJsonPayload(response) as { data?: QuickSale[]; error?: string }
+    if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger vos ventes rapides.')
+    return payload.data
+  },
+  async createQuickSale(input: CreateQuickSaleInput): Promise<QuickSale> {
+    const response = await apiFetch('/api/quick-sales', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      body: JSON.stringify(input),
+    })
+    const payload = await readJsonPayload(response) as { data?: QuickSale; error?: string }
+    if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible d’enregistrer la vente.')
+    return payload.data
+  },
+  async adminQuickSales(): Promise<QuickSale[]> {
+    const response = await apiFetch('/api/admin/quick-sales', { headers: authHeaders() })
+    const payload = await readJsonPayload(response) as { data?: QuickSale[]; error?: string }
+    if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les ventes rapides.')
+    return payload.data
+  },
+  async updateAdminQuickSale(
+    id: number,
+    status: QuickSaleStatus,
+    input: { paymentMethod?: MarketplacePaymentMethod; paymentReference?: string } = {},
+    totp?: string,
+  ): Promise<QuickSale> {
+    const response = await apiFetch(`/api/admin/quick-sales/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', ...authHeaders(), ...(totp ? { 'x-admin-totp': totp } : {}) },
+      body: JSON.stringify({ status, ...input }),
+    })
+    const payload = await readJsonPayload(response) as { data?: QuickSale; error?: string }
+    if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de mettre à jour la vente.')
+    return payload.data
+  },
   async updateProductStatus(id: number, status: 'BROUILLON' | 'PUBLIE' | 'ARCHIVE'): Promise<AdminProduct> { const response = await apiFetch(`/api/admin/products/${id}/status`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ status }) }); const payload = await readJsonPayload(response) as { data?: AdminProduct; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de modifier le produit'); return payload.data },
+  async deleteAdminProduct(id: number): Promise<void> { const response = await apiFetch(`/api/admin/products/${id}`, { method: 'DELETE', headers: authHeaders() }); const payload = await readJsonPayload(response) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? 'Impossible de supprimer le produit') },
   async adminDashboard(days: 7 | 30 | 90 = 30): Promise<AdminDashboardData> { const response = await apiFetch(`/api/admin/dashboard?days=${days}`, { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: AdminDashboardData; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Session administrateur expirée'); return payload.data },
   async startAdminTotpEnrollment(password: string): Promise<{ secret: string; uri: string }> {
     const response = await apiFetch('/api/admin/collaboration/2fa/enroll/start', {
@@ -1581,7 +1770,32 @@ const api = {
   async adminReports(): Promise<AdminReport[]> { const response = await apiFetch('/api/admin/reports', { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: AdminReport[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les rapports admin'); return payload.data },
   async updateReport(id: number, status: string, options: { rejectionReason?: string; contractSigned?: boolean } = {}): Promise<void> { const response = await apiFetch(`/api/admin/reports/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ status, ...options }) }); const payload = await readJsonPayloadOrEmpty(response) as { error?: string }; if (!response.ok) throw new Error(payload.error ?? `Impossible de mettre à jour le rapport (${response.status})`) },
   async adminWithdrawals(): Promise<AdminWithdrawal[]> { const response = await apiFetch('/api/admin/withdrawals', { headers: authHeaders() }); const payload = await readJsonPayload(response) as { data?: AdminWithdrawal[]; error?: string }; if (!response.ok || !payload.data) throw new Error(payload.error ?? 'Impossible de charger les demandes de retrait'); return payload.data },
-  async updateWithdrawal(id: number, status: string, paymentReference?: string, rejectReason?: string, totp?: string): Promise<{ warning?: string }> { const response = await apiFetch(`/api/admin/withdrawals/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeaders(), ...(totp ? { 'x-admin-totp': totp } : {}) }, body: JSON.stringify({ status, paymentReference, rejectReason }) }); const payload = await readJsonPayloadOrEmpty(response) as { error?: string; warning?: string }; if (!response.ok) throw new Error(payload.error ?? `Impossible de mettre à jour le retrait (${response.status})`); return { warning: payload.warning } },
+  async updateWithdrawal(id: number, status: string, paymentReference?: string, rejectReason?: string, totp?: string, proof?: File): Promise<{ warning?: string }> {
+    const headers: Record<string, string> = { ...authHeaders(), ...(totp ? { 'x-admin-totp': totp } : {}) }
+    let body: BodyInit
+    if (status === 'PAYE') {
+      const form = new FormData()
+      form.append('status', status)
+      form.append('paymentReference', paymentReference ?? '')
+      if (proof) form.append('proof', proof)
+      body = form
+    } else {
+      headers['Content-Type'] = 'application/json'
+      body = JSON.stringify({ status, paymentReference, rejectReason })
+    }
+    const response = await apiFetch(`/api/admin/withdrawals/${id}`, { method: 'PATCH', headers, body })
+    const payload = await readJsonPayloadOrEmpty(response) as { error?: string; warning?: string }
+    if (!response.ok) throw new Error(payload.error ?? `Impossible de mettre à jour le retrait (${response.status})`)
+    return { warning: payload.warning }
+  },
+  async adminWithdrawalProof(id: number): Promise<Blob> {
+    const response = await apiFetch(`/api/admin/withdrawals/${id}/proof`, { headers: authHeaders() })
+    if (!response.ok) {
+      const payload = await readJsonPayloadOrEmpty(response) as { error?: string }
+      throw new Error(payload.error ?? 'Impossible d’ouvrir la preuve de paiement.')
+    }
+    return response.blob()
+  },
 }
 
 function authHeaders(): Record<string, string> { const token = window.localStorage.getItem('innovcom-token'); return token ? { Authorization: `Bearer ${token}` } : {} }

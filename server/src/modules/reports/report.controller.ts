@@ -13,6 +13,7 @@ import { writeCollaborationAudit } from '../collaboration/collaboration.audit.js
 import { notifyAdmins } from '../notifications/notifications.service.js';
 import { reportSchema, type ReportStatus } from './report.schema.js';
 import { commissionAmountForReportType, safeCommissionNumber } from '../products/product-commission.js';
+import { isAvailableForAccompaniedSales } from '../products/product-sales-process.policy.js';
 import { findClaimForProduct, reportProductKey } from './report-prospect.policy.js';
 
 export async function listReports(request: AuthRequest, response: Response) {
@@ -113,14 +114,6 @@ export async function createReport(request: AuthRequest, response: Response) {
   }
 
   const data = result.data;
-  if (data.productId !== null) {
-    const product = await prisma.product.findFirst({ where: { id: data.productId, status: 'PUBLIE' }, select: { id: true } });
-    if (!product) {
-      response.status(400).json({ error: 'Le produit sélectionné est introuvable ou n’est plus publié.' });
-      return;
-    }
-  }
-
   const normalizedCompanyName = normalizeCompanyNameForHash(data.companyName);
   const promoCode = data.reportType === 'LEAD' ? null : `TSN-${String(request.user.id).padStart(6, '0')}`;
   const phoneHash = hashNormalizedPhone(data.contactPhone);
@@ -129,6 +122,18 @@ export async function createReport(request: AuthRequest, response: Response) {
   try {
     const outcome = await prisma.$transaction(async (transaction) => {
       await transaction.$queryRaw`SELECT id FROM collaboration_audit_heads WHERE id = 1 FOR UPDATE`;
+      if (data.productId !== null) {
+        const product = await transaction.product.findFirst({
+          where: { id: data.productId, status: 'PUBLIE' },
+          select: { salesProcess: true },
+        });
+        if (!product) {
+          return { unavailableProduct: true, quickOnlyProduct: false, duplicateReport: false, duplicateProduct: null, report: null };
+        }
+        if (!isAvailableForAccompaniedSales(product.salesProcess)) {
+          return { unavailableProduct: false, quickOnlyProduct: true, duplicateReport: false, duplicateProduct: null, report: null };
+        }
+      }
       const existingReport = await transaction.report.findFirst({
         where: {
           agentId: request.user!.id,
@@ -283,6 +288,14 @@ export async function createReport(request: AuthRequest, response: Response) {
 
       return { duplicateReport: false, duplicateProduct: null, report: createdReport };
     });
+    if (outcome.unavailableProduct) {
+      response.status(400).json({ error: 'Le produit sélectionné est introuvable ou n’est plus publié.' });
+      return;
+    }
+    if (outcome.quickOnlyProduct) {
+      response.status(400).json({ error: 'Cette offre est réservée à la vente rapide et ne peut pas être ajoutée à un rapport accompagné.' });
+      return;
+    }
     if (outcome.duplicateReport) {
       response.status(409).json({ error: 'Un rapport actif ou validé existe déjà pour ce client sur ce produit. Un second paiement est bloqué.' });
       return;

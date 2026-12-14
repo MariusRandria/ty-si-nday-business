@@ -24,6 +24,12 @@ export function marketplacePaymentMethodAllowed(deliveryMethod: MarketplaceDeliv
   return paymentMethod !== 'ESPECES' || deliveryMethod === 'RECUPERATION'
 }
 
+export function resolveMarketplaceOrderSellerId(sellerIds: Array<number | null>) {
+  const uniqueSellerIds = new Set(sellerIds)
+  if (uniqueSellerIds.size !== 1) return { isValid: false, sellerId: null }
+  return { isValid: true, sellerId: [...uniqueSellerIds][0] ?? null }
+}
+
 export function marketplaceOrderCanPayWithoutDeadline(status: MarketplaceOrderStatus) {
   return status === 'EXPEDIEE' || status === 'LIVREE'
 }

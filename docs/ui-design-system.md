@@ -24,13 +24,11 @@ variant de 4px à 999px.
 
 ## Polices et tailles
 
-`client/index.html` charge actuellement Archivo en largeur 125 aux graisses 800 et 900,
-Allura 400 et Poppins 400, 500, 600 et 700.
-
-**Les graisses 800 et 900 s’appliquent uniquement à Archivo.** Archivo 800 sert aux titres,
-Archivo 900 à la marque. **Poppins est limité aux graisses 400 à 700** : 400 régulier,
-500 moyen, 600 semi-gras et 700 gras. Allura 400 reste décorative. Aucun autre fichier de
-polices ni poids n’est ajouté.
+`client/index.html` charge Manrope aux graisses 300 à 800 avec `font-display: swap`.
+Manrope est la police globale du corps, des titres et des éléments décoratifs. La feuille
+Google Fonts fournit les sous-ensembles nécessaires aux caractères latins (dont le français)
+et cyrilliques; un seul `@font-face` cyrillique en poids 300 ne suffirait pas pour couvrir
+toute l’interface.
 
 Échelle typographique : micro-label 12px, puis 14, 16, 18, 20, 24, 32, 40 et 48px.
 Le texte courant est d’au moins 14px, généralement 16px. Interligne courant 1.5, compact

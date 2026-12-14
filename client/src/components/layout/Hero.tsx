@@ -9,11 +9,11 @@ export function Hero() {
       <div className="brand-hero-inner">
         <div>
           <p>TY SY NDAY BUSINESS</p>
-          <h1>Des solutions pour votre avenir <span className="brand-hero-script">Ensemble pour vos projets</span></h1>
-          <p>Conseil, formation, innovation et développement pour accompagner durablement vos ambitions.</p>
+          <h1>Faites avancer votre activité <span className="brand-hero-script">avec Ty Sy Nday</span></h1>
+          <p>Conseil, formation et solutions numériques pour les entreprises et les porteurs de projet.</p>
           <div className="brand-hero-actions">
-            <Button variant="secondary" onClick={() => document.querySelector('#services')?.scrollIntoView({ behavior: 'smooth' })}>Découvrir nos services</Button>
-            <Button variant="primary" onClick={() => document.querySelector('#contact')?.scrollIntoView({ behavior: 'smooth' })}>Démarrer un projet <ArrowRight size={18} /></Button>
+            <Button variant="secondary" onClick={() => document.querySelector('#services')?.scrollIntoView({ behavior: 'smooth' })}>Voir nos services</Button>
+            <Button variant="primary" onClick={() => document.querySelector('#contact')?.scrollIntoView({ behavior: 'smooth' })}>Parlons de votre projet <ArrowRight size={18} /></Button>
           </div>
         </div>
         <img className="brand-hero-visual" src={tySyNdayLogo} alt="Logo Ty sy Nday Business" />

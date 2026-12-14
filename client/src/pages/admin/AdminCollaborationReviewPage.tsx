@@ -630,7 +630,7 @@ export default function AdminCollaborationReviewPage({ userRole }: { userRole: S
             <div>
               <p className="eyebrow">{isScopedSalesRole ? 'ÉQUIPE VENTES · TRAITEMENT' : 'COLLABORATION · ADMINISTRATION'}</p>
               <h1>Suivi des ventes collaboratives</h1>
-              <p className="intro">Parcourez chaque étape, repérez les retards et ouvrez directement les dossiers à traiter. Les équipes voient uniquement les dossiers qui leur sont attribués.</p>
+              <p className="intro">Consultez les dossiers à traiter et repérez ceux en retard. Chaque équipe ne voit que les dossiers qui lui sont attribués.</p>
             </div>
           </header>
           {!dashboard ? (

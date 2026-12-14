@@ -111,7 +111,7 @@ export default function CollaborationAccessRequestsPage({
         <div>
           <p className="collaboration-eyebrow">{t('ESPACE FOURNISSEUR')}</p>
           <h1 id="access-requests-title">{t('Demandes d’accès')}</h1>
-          <p>{t('Évaluez les demandes et choisissez l’agent qui accompagnera chaque dossier.')}</p>
+          <p>{t('Consultez les demandes et attribuez chaque dossier à un agent.')}</p>
         </div>
         <button className="ui-button ui-button-secondary collaboration-action" type="button" onClick={() => void load()}>
           <RefreshCw size={17} aria-hidden="true" /> {t('Actualiser')}

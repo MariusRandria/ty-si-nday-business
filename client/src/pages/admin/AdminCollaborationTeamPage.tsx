@@ -116,7 +116,7 @@ export default function AdminCollaborationTeamPage() {
         <div>
           <p className="eyebrow">COLLABORATION · ORGANISATION</p>
           <h1>Équipe de traitement des ventes</h1>
-          <p className="intro">Invitez des vérificateurs et des signataires. Les dossiers seront répartis automatiquement selon la charge active.</p>
+          <p className="intro">Ajoutez les personnes chargées de vérifier et signer les dossiers. La répartition tient compte de leur charge actuelle.</p>
         </div>
       </header>
 

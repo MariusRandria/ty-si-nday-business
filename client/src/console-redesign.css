@@ -415,6 +415,10 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
   align-items: center;
 }
 
+.app-shell .desktop-topbar-shortcuts-agent {
+  grid-template-columns: repeat(5, 76px);
+}
+
 .app-shell .desktop-topbar-shortcuts button,
 .app-shell .top-actions .icon-button,
 .app-shell .theme-toggle {
@@ -422,24 +426,99 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
 }
 
 .app-shell .desktop-topbar-shortcuts button {
-  width: 42px;
-  height: 42px;
+  position: relative;
+  width: 70px;
+  height: 64px;
   border-radius: 13px;
   color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 2px;
 }
 
 .app-shell .desktop-topbar-shortcuts button > svg {
-  margin-top: 4px;
+  flex: 0 0 20px;
+  margin-top: 0;
 }
 
-.app-shell .desktop-topbar-shortcuts button:hover,
-.app-shell .desktop-topbar-shortcuts button.active {
+.app-shell .desktop-topbar-shortcuts .topbar-shortcut-label {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-shell .desktop-topbar-shortcuts .topbar-shortcut-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  min-width: 17px;
+  height: 17px;
+  place-items: center;
+  padding: 0 3px;
+  border: 2px solid var(--surface);
+  border-radius: 999px;
+  background: #b91c1c;
+  color: #fff;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 750;
+  line-height: 1;
+}
+
+.app-shell .desktop-topbar-shortcuts button:hover {
   background: var(--color-info-soft);
+  color: var(--color-primary-violet);
+}
+
+.app-shell .desktop-topbar-shortcuts button.active {
+  background: transparent;
   color: var(--color-primary-violet);
 }
 
 .app-shell .top-actions {
   gap: 12px;
+}
+
+.app-shell .topbar-activity-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.app-shell .topbar-activity-button {
+  position: relative;
+}
+
+.app-shell .topbar-activity-button.active {
+  background: var(--color-info-soft);
+  color: var(--color-primary-violet);
+}
+
+.app-shell .topbar-activity-button .topbar-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  display: grid;
+  min-width: 17px;
+  height: 17px;
+  place-items: center;
+  padding: 0 3px;
+  border: 2px solid var(--surface);
+  border-radius: 999px;
+  background: #b91c1c;
+  color: #fff;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 750;
+  line-height: 1;
 }
 
 .app-shell .theme-toggle {
@@ -757,7 +836,7 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
   box-shadow: none !important;
 }
 
-.app-shell input:not([type="checkbox"]):not([type="radio"]):not(.ui-input),
+.app-shell input:not([type="checkbox"]):not([type="radio"]):not(.ui-input):not([role="combobox"]),
 .app-shell select:not(.ui-select),
 .app-shell textarea {
   min-height: 44px;
@@ -774,7 +853,7 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
   opacity: .78;
 }
 
-.app-shell input:not(.ui-input):focus,
+.app-shell input:not(.ui-input):not([role="combobox"]):focus,
 .app-shell select:not(.ui-select):focus,
 .app-shell textarea:focus {
   border-color: var(--color-primary-violet);
@@ -1211,11 +1290,11 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
   }
 
   .app-shell .mobile-bottom-nav-agent .mobile-bottom-nav-inner {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
   }
 
   .app-shell .mobile-bottom-nav-admin .mobile-bottom-nav-inner {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 
   .app-shell .mobile-bottom-item {
@@ -1717,6 +1796,24 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
 .app-shell .community-chat-shortcut span,
 .app-shell .community-filter.active svg,
 .app-shell .community-filter.active span {
+  color: #fff !important;
+}
+
+.app-shell.theme-dark .primary-button,
+.app-shell.theme-dark .page-action,
+.app-shell.theme-dark .ui-button.ui-button-primary,
+.app-shell.theme-dark .collaboration-tab[aria-selected='true'] {
+  border-color: #927ae0 !important;
+  background: #6844d6 !important;
+  color: #fff !important;
+}
+
+.app-shell.theme-dark .primary-button:hover:not(:disabled),
+.app-shell.theme-dark .page-action:hover:not(:disabled),
+.app-shell.theme-dark .ui-button.ui-button-primary:hover:not(:disabled),
+.app-shell.theme-dark .collaboration-tab[aria-selected='true']:hover:not(:disabled) {
+  border-color: #b7a5ff !important;
+  background: #5835c1 !important;
   color: #fff !important;
 }
 
@@ -3857,13 +3954,8 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
     display: grid !important;
   }
 
-  .app-shell .topbar .mobile-top-action {
+  .app-shell .topbar .topbar-activity-actions {
     order: 2;
-    display: grid !important;
-  }
-
-  .app-shell .topbar .notification-wrap {
-    order: 3;
   }
 
   .app-shell .topbar .mobile-menu-button {
@@ -3910,7 +4002,7 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
   }
 
   .app-shell .mobile-bottom-nav-agent .mobile-bottom-nav-inner {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
   }
 
   .app-shell .mobile-bottom-item {
@@ -4511,4 +4603,107 @@ body:has(.app-shell.theme-dark)::-webkit-scrollbar-thumb:hover,
     width: 27px;
     height: 27px;
   }
+}
+
+.app-shell .global-search-popover {
+  padding: 14px;
+}
+
+.app-shell .global-search-input {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface-muted);
+  transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
+}
+
+.app-shell .global-search-input:focus-within {
+  border-color: color-mix(in srgb, var(--color-primary-violet) 48%, var(--line));
+  background: var(--surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary-violet) 12%, transparent);
+}
+
+.app-shell .global-search-input > svg {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.app-shell .global-search-input input {
+  min-height: 0;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 13px;
+}
+
+.app-shell .global-search-input .notification-dismiss {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--muted);
+  transition: background-color .16s ease, color .16s ease;
+}
+
+.app-shell .global-search-input .notification-dismiss:hover,
+.app-shell .global-search-input .notification-dismiss:focus-visible {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.app-shell .global-search-hint {
+  margin: 10px 4px 2px;
+  padding: 10px 4px 0;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+}
+
+.app-shell .global-search-results {
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.app-shell .global-search-results button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.app-shell .global-search-result-copy {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.app-shell .global-search-result-link {
+  color: var(--muted);
+  transition: color .16s ease, transform .16s ease;
+}
+
+.app-shell .global-search-results button:hover .global-search-result-link,
+.app-shell .global-search-results button:focus-visible .global-search-result-link {
+  color: var(--color-primary-violet);
+  transform: translate(2px, -2px);
+}
+
+.app-shell .global-search-results strong {
+  font-size: 12px;
+}
+
+.app-shell .global-search-results span {
+  font-size: 10px;
 }

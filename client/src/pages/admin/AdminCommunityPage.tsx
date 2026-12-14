@@ -302,7 +302,7 @@ export default function AdminCommunityPage() {
 
   return <>
     <section className="page-heading admin-community-heading">
-      <div><p className="eyebrow"><Megaphone size={15} aria-hidden="true" /> ESPACE COMMUNAUTAIRE</p><h1>Actualités de la communauté</h1><p className="intro">Consultez les publications des agents, partagez les actualités officielles et traitez les signalements.</p></div>
+      <div><p className="eyebrow"><Megaphone size={15} aria-hidden="true" /> COMMUNAUTÉ</p><h1>Actualités de la communauté</h1><p className="intro">Consultez les publications, publiez les nouvelles officielles et traitez les signalements.</p></div>
       <button className="outline-button" type="button" onClick={() => { setLoading(true); void refresh() }}>Actualiser</button>
     </section>
     <nav className="admin-community-tabs" aria-label="Sections de la communauté">
@@ -312,7 +312,7 @@ export default function AdminCommunityPage() {
     {error && <div className="settings-error" role="alert">{error}</div>}
     {tab === 'posts' && <>
       <section className="panel admin-community-publish">
-        <div className="admin-community-publish-copy"><span className="admin-community-publish-icon"><Megaphone size={20} aria-hidden="true" /></span><div><p className="section-kicker">COMMUNIQUÉ OFFICIEL</p><h2>Partager une actualité</h2><p>Votre publication sera mise en avant dans le fil des agents avec le badge officiel.</p></div></div>
+        <div className="admin-community-publish-copy"><span className="admin-community-publish-icon"><Megaphone size={20} aria-hidden="true" /></span><div><p className="section-kicker">COMMUNIQUÉ OFFICIEL</p><h2>Partager une actualité</h2><p>Les agents verront cette publication dans le fil de la communauté avec le badge officiel.</p></div></div>
         <button className="primary-button" type="button" onClick={openComposer}><Plus size={17} /> Nouvelle publication</button>
       </section>
       <Modal
@@ -325,7 +325,7 @@ export default function AdminCommunityPage() {
           <div><button type="button" className="outline-button" onClick={closeComposer} disabled={publishing}>Annuler</button><button type="submit" form="admin-community-publish-form" className="primary-button" disabled={publishing || !title.trim() || !content.trim()}><Send size={16} />{publishing ? 'Publication…' : 'Publier'}</button></div>
         </div>}
       >
-        <div className="admin-community-modal-intro"><span className="admin-community-modal-icon"><Megaphone size={19} aria-hidden="true" /></span><div><p className="section-kicker">COMMUNIQUÉ OFFICIEL · TY SY NDAY</p><p>Partagez une information importante avec les agents de la communauté.</p></div></div>
+        <div className="admin-community-modal-intro"><span className="admin-community-modal-icon"><Megaphone size={19} aria-hidden="true" /></span><div><p className="section-kicker">COMMUNIQUÉ OFFICIEL · TY SY NDAY</p><p>Publiez une information à destination des agents.</p></div></div>
         <form id="admin-community-publish-form" className="admin-community-composer-modal" onSubmit={(event) => void publish(event)}>
           <div className="admin-community-form-grid">
             <label className="admin-community-category-field">Catégorie<select value={category} onChange={(event) => setCategory(event.target.value as PostCategory)}><option>Discussion</option><option>Question</option><option>Astuce</option></select></label>

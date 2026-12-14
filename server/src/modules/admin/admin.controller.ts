@@ -1,6 +1,9 @@
 import bcrypt from 'bcryptjs';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { Request, Response } from 'express';
+import { fileURLToPath } from 'node:url';
 import { Prisma } from '@prisma/client';
 import { env } from '../../config/env.js';
 import { isEmailDeliveryConfigured, sendAgentApprovalEmail, sendWithdrawalStatusEmail } from '../../lib/email.js';
@@ -10,6 +13,7 @@ import { writeCollaborationAudit } from '../collaboration/collaboration.audit.js
 import type { AuthRequest } from '../auth/auth.middleware.js';
 import { notifyUser } from '../notifications/notifications.service.js';
 import { commissionAmountForReportType, safeCommissionNumber } from '../products/product-commission.js';
+import { getWithdrawalProofExtension } from './withdrawal-proof.js';
 
 const ACTIVATION_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -73,7 +77,7 @@ export async function getAdminDashboard(request: Request, response: Response) {
     prisma.report.count({ where: { status: { in: ['BROUILLON', 'SOUMIS', 'EN_VERIFICATION', 'A_COMPLETER'] } } }),
     prisma.withdrawal.count({ where: { status: { in: ['DEMANDE', 'APPROUVE'] } } }),
     prisma.subscriptionRequest.count({ where: { status: 'PENDING' } }),
-    prisma.marketplaceOrder.count({ where: { paymentStatus: 'A_CONFIRMER', status: { not: 'ANNULEE' } } }),
+    prisma.marketplaceOrder.count({ where: { sellerId: null, paymentStatus: 'A_CONFIRMER', status: { not: 'ANNULEE' } } }),
     prisma.contentReport.count({ where: { status: 'OUVERT' } }),
     prisma.user.count({ where: { role: 'AGENT', status: 'ACTIF' } }),
     prisma.withdrawal.aggregate({ where: { status: 'PAYE' }, _sum: { amount: true } }),
@@ -99,7 +103,7 @@ export async function getAdminDashboard(request: Request, response: Response) {
       FROM (
         SELECT paid_at AS event_date, 'commissions' AS metric, amount FROM collaboration_commissions WHERE status = 'PAID' AND paid_at IS NOT NULL AND paid_at >= ${periodStart} AND paid_at < ${periodEnd}
         UNION ALL SELECT decided_at, 'withdrawals', amount FROM withdrawals WHERE status = 'PAYE' AND decided_at IS NOT NULL AND decided_at >= ${periodStart} AND decided_at < ${periodEnd}
-        UNION ALL SELECT paid_at, 'marketplace', COALESCE(total_amount, items_amount) FROM marketplace_orders WHERE payment_status = 'PAYE' AND paid_at IS NOT NULL AND paid_at >= ${periodStart} AND paid_at < ${periodEnd}
+        UNION ALL SELECT paid_at, 'marketplace', COALESCE(total_amount, items_amount) FROM marketplace_orders WHERE seller_id IS NULL AND payment_status = 'PAYE' AND paid_at IS NOT NULL AND paid_at >= ${periodStart} AND paid_at < ${periodEnd}
       ) AS platform_payments
       GROUP BY DATE(DATE_ADD(event_date, INTERVAL 3 HOUR)), metric
       ORDER BY eventDay ASC
@@ -108,7 +112,7 @@ export async function getAdminDashboard(request: Request, response: Response) {
     prisma.application.findMany({ take: 6, orderBy: { createdAt: 'desc' }, select: { id: true, fullName: true, status: true, createdAt: true } }),
     prisma.withdrawal.findMany({ take: 6, orderBy: { createdAt: 'desc' }, select: { id: true, amount: true, status: true, createdAt: true, agent: { select: { email: true, agentProfile: { select: { firstName: true, lastName: true } } } } } }),
     prisma.collaborationDeal.findMany({ take: 6, orderBy: { declaredAt: 'desc' }, select: { id: true, status: true, declaredAt: true, report: { select: { companyName: true } } } }),
-    prisma.marketplaceOrder.findMany({ take: 6, orderBy: { createdAt: 'desc' }, select: { id: true, status: true, paymentStatus: true, createdAt: true, totalAmount: true, itemsAmount: true } }),
+    prisma.marketplaceOrder.findMany({ where: { sellerId: null }, take: 6, orderBy: { createdAt: 'desc' }, select: { id: true, status: true, paymentStatus: true, createdAt: true, totalAmount: true, itemsAmount: true } }),
     prisma.post.findMany({ take: 6, orderBy: { createdAt: 'desc' }, select: { id: true, title: true, isHidden: true, createdAt: true } }),
   ]);
 
@@ -602,7 +606,41 @@ export async function updateReport(request: AuthRequest, response: Response) {
 
 export async function listWithdrawals(_request: Request, response: Response) {
   const withdrawals = await prisma.withdrawal.findMany({ orderBy: { createdAt: 'desc' }, include: { agent: { include: { agentProfile: true } } } });
-  response.json({ data: withdrawals.map((withdrawal) => ({ ...withdrawal, amount: withdrawal.amount.toString() })) });
+  response.json({ data: withdrawals.map(({ paymentProofFilename: _filename, ...withdrawal }) => ({ ...withdrawal, amount: withdrawal.amount.toString() })) });
+}
+
+export async function getWithdrawalProof(request: Request, response: Response) {
+  const id = Number(request.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) {
+    response.status(400).json({ error: 'Identifiant de retrait invalide.' });
+    return;
+  }
+  const withdrawal = await prisma.withdrawal.findUnique({
+    where: { id },
+    select: { paymentProofFilename: true, paymentProofMimeType: true },
+  });
+  if (!withdrawal || !withdrawal.paymentProofFilename || !withdrawal.paymentProofMimeType
+    || !['image/png', 'application/pdf'].includes(withdrawal.paymentProofMimeType)
+    || !new RegExp(`^withdrawal-${id}-[0-9a-f-]+\\.(?:png|pdf)$`).test(withdrawal.paymentProofFilename)) {
+    response.status(404).json({ error: 'Preuve de paiement introuvable.' });
+    return;
+  }
+  const proofPath = join(fileURLToPath(new URL('../../../uploads/withdrawal-proofs/', import.meta.url)), withdrawal.paymentProofFilename);
+  let proof: Buffer;
+  try {
+    proof = await readFile(proofPath);
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') {
+      response.status(404).json({ error: 'Preuve de paiement introuvable.' });
+      return;
+    }
+    throw error;
+  }
+  response.setHeader('Content-Type', withdrawal.paymentProofMimeType);
+  response.setHeader('Content-Disposition', `inline; filename="preuve-retrait-${id}.${withdrawal.paymentProofMimeType === 'application/pdf' ? 'pdf' : 'png'}"`);
+  response.setHeader('X-Content-Type-Options', 'nosniff');
+  response.setHeader('Cache-Control', 'private, no-store');
+  response.send(proof);
 }
 
 export async function updateWithdrawal(request: AuthRequest, response: Response) {
@@ -611,12 +649,23 @@ export async function updateWithdrawal(request: AuthRequest, response: Response)
   const status = body?.status;
   const paymentReference = typeof body?.paymentReference === 'string' ? body.paymentReference.trim() : '';
   const rejectReason = typeof body?.rejectReason === 'string' ? body.rejectReason.trim() : '';
+  const proofFile = request.file;
+  const proofExtension = proofFile ? getWithdrawalProofExtension(proofFile.buffer, proofFile.mimetype) : null;
   if (!Number.isSafeInteger(id) || id < 1 || (status !== 'APPROUVE' && status !== 'PAYE' && status !== 'REFUSE')
     || (status === 'PAYE' && (paymentReference.length < 5 || paymentReference.length > 100))
+    || (status === 'PAYE' && !proofFile)
+    || (status === 'PAYE' && !proofExtension)
+    || (status !== 'PAYE' && proofFile)
     || (status === 'REFUSE' && (rejectReason.length < 5 || rejectReason.length > 2000))
     || (status !== 'PAYE' && paymentReference)
     || (status !== 'REFUSE' && rejectReason)) {
-    response.status(400).json({ error: 'Action, référence ou motif de retrait invalide.' });
+    response.status(400).json({
+      error: status === 'PAYE' && !proofFile
+        ? 'Joignez la preuve du paiement au format PNG ou PDF.'
+        : status === 'PAYE' && proofFile && !proofExtension
+          ? 'Le fichier doit contenir une preuve PNG ou PDF valide.'
+          : 'Action, référence, preuve ou motif de retrait invalide.',
+    });
     return;
   }
   if ((status === 'APPROUVE' || status === 'PAYE') && !isEmailDeliveryConfigured()) {
@@ -624,24 +673,40 @@ export async function updateWithdrawal(request: AuthRequest, response: Response)
     return;
   }
   const expectedStatuses: Array<'DEMANDE' | 'APPROUVE'> = status === 'APPROUVE' ? ['DEMANDE'] : ['DEMANDE', 'APPROUVE'];
-  const withdrawal = await prisma.$transaction(async (transaction) => {
-    const updated = await transaction.withdrawal.updateMany({
-      where: { id, status: { in: expectedStatuses } },
-      data: {
-        status,
-        paymentReference: status === 'PAYE' ? paymentReference : null,
-        rejectReason: status === 'REFUSE' ? rejectReason : null,
-        decidedBy: request.user!.id,
-        decidedAt: new Date(),
-      },
+  const proofFilename = proofFile && proofExtension ? `withdrawal-${id}-${randomUUID()}.${proofExtension}` : null;
+  const proofDirectory = fileURLToPath(new URL('../../../uploads/withdrawal-proofs/', import.meta.url));
+  const proofPath = proofFilename ? join(proofDirectory, proofFilename) : null;
+  if (proofFile && proofFilename && proofPath) {
+    await mkdir(proofDirectory, { recursive: true });
+    await writeFile(proofPath, proofFile.buffer, { flag: 'wx' });
+  }
+  let withdrawal;
+  try {
+    withdrawal = await prisma.$transaction(async (transaction) => {
+      const updated = await transaction.withdrawal.updateMany({
+        where: { id, status: { in: expectedStatuses } },
+        data: {
+          status,
+          paymentReference: status === 'PAYE' ? paymentReference : null,
+          paymentProofFilename: proofFilename,
+          paymentProofMimeType: proofFile?.mimetype ?? null,
+          rejectReason: status === 'REFUSE' ? rejectReason : null,
+          decidedBy: request.user!.id,
+          decidedAt: new Date(),
+        },
+      });
+      if (updated.count !== 1) return null;
+      return transaction.withdrawal.findUnique({
+        where: { id },
+        include: { agent: { select: { email: true, agentProfile: { select: { firstName: true, lastName: true } } } } },
+      });
     });
-    if (updated.count !== 1) return null;
-    return transaction.withdrawal.findUnique({
-      where: { id },
-      include: { agent: { select: { email: true, agentProfile: { select: { firstName: true, lastName: true } } } } },
-    });
-  });
+  } catch (error) {
+    if (proofPath) await unlink(proofPath).catch((cleanupError: unknown) => console.error('Unable to remove an unreferenced withdrawal proof:', cleanupError));
+    throw error;
+  }
   if (!withdrawal) {
+    if (proofPath) await unlink(proofPath).catch((cleanupError: unknown) => console.error('Unable to remove an unreferenced withdrawal proof:', cleanupError));
     response.status(409).json({ error: 'Cette demande a déjà été traitée ou son statut a changé. Rechargez la liste.' });
     return;
   }
@@ -658,6 +723,13 @@ export async function updateWithdrawal(request: AuthRequest, response: Response)
         phoneNumber: withdrawal.phoneNumber,
         status,
         paymentReference: withdrawal.paymentReference,
+        ...(status === 'PAYE' && proofFile && proofExtension ? {
+          paymentProof: {
+            filename: `preuve-retrait-${id}.${proofExtension}`,
+            content: proofFile.buffer,
+            contentType: proofExtension === 'pdf' ? 'application/pdf' : 'image/png',
+          },
+        } : {}),
       });
     } catch (error) {
       console.error(`Withdrawal ${status.toLowerCase()} email could not be sent:`, error);
@@ -672,8 +744,9 @@ export async function updateWithdrawal(request: AuthRequest, response: Response)
         : 'Votre retrait a été payé. La confirmation a été envoyée par email.'
       : 'Votre demande de retrait a été refusée.';
   await notifyUser(withdrawal.agentId, { type: 'WITHDRAWAL_DECIDED', title: 'Mise à jour de votre retrait', body: notificationBody, link: '/wallet', actorId: request.user!.id });
+  const { paymentProofFilename: _filename, ...withdrawalData } = withdrawal;
   response.json({
-    data: { ...withdrawal, amount: withdrawal.amount.toString() },
+    data: { ...withdrawalData, amount: withdrawal.amount.toString() },
     ...(emailWarning ? { warning: emailWarning } : {}),
   });
 }

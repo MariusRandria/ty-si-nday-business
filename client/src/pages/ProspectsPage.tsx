@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, BadgeCheck, Building2, CalendarDays, CarFront, Compass, MapPin, Phone, Search, UserRound } from 'lucide-react'
+import { ArrowUpRight, BadgeCheck, Building2, CalendarDays, CarFront, Compass, MapPin, Maximize2, Phone, Search, UserRound } from 'lucide-react'
 import api, { type ProspectContact } from '../api/client'
 import { LoadingState } from '../components/ui/LoadingState'
+import { Modal } from '../components/ui/Modal'
 import { useI18n } from '../i18n'
 import './admin/ProspectPages.css'
 
@@ -58,6 +59,7 @@ export default function ProspectsPage({ onSubscribe }: { onSubscribe: () => void
   const [routeTracking, setRouteTracking] = useState(false)
   const [routeMessage, setRouteMessage] = useState('')
   const [routeOrigin, setRouteOrigin] = useState<RouteOrigin | null>(null)
+  const [mapFullscreen, setMapFullscreen] = useState(false)
   const locationWatchId = useRef<number | null>(null)
   const lastRouteOrigin = useRef<RouteOrigin | null>(null)
 
@@ -95,6 +97,12 @@ export default function ProspectsPage({ onSubscribe }: { onSubscribe: () => void
   }, [prospects, query, language])
   const selectedProspect = filteredProspects.find((prospect) => prospect.id === selectedId) ?? filteredProspects[0] ?? null
   const mappedCount = prospects.filter((prospect) => prospect.latitude !== null && prospect.longitude !== null).length
+  const selectedMapUrl = selectedProspect
+    && selectedProspect.latitude !== null
+    && selectedProspect.longitude !== null
+    && googleMapsApiKey
+    ? googleMapUrl(selectedProspect, routeOrigin?.coordinates, language)
+    : null
 
   function stopLocationTracking() {
     if (locationWatchId.current !== null) {
@@ -130,16 +138,16 @@ export default function ProspectsPage({ onSubscribe }: { onSubscribe: () => void
 
   if (loading) return <LoadingState label={t('Vérification de votre badge abonné…')} variant="page" />
   if (badgeActive === false) return <div className="prospect-page">
-    <header className="page-heading prospect-heading"><div><p className="eyebrow">{t('AVANTAGES TY SY NDAY')}</p><h1>{t('Contacts prospects')}</h1><p className="intro">{t('L’accès aux contacts partagés par l’administration est réservé aux agents disposant d’un badge abonné actif.')}</p></div></header>
+    <header className="page-heading prospect-heading"><div><p className="eyebrow">{t('ACCÈS AUX PROSPECTS')}</p><h1>{t('Contacts prospects')}</h1><p className="intro">{t('Un badge actif est nécessaire pour consulter les contacts partagés par l’administration.')}</p></div></header>
     <section className="panel badge-prospect-locked">
       <span><BadgeCheck size={30} /></span>
-      <h2>{t('Débloquez les contacts prospects')}</h2>
-      <p>{t('Obtenez un badge par abonnement payant pour consulter les coordonnées détaillées et préparer vos visites. Votre accès sera activé après vérification manuelle du paiement.')}</p>
-      <button className="primary-button" type="button" onClick={onSubscribe}>{t('Découvrir le badge abonné')}</button>
+      <h2>{t('Accéder aux contacts prospects')}</h2>
+      <p>{t('Avec un badge actif, consultez les coordonnées des entreprises et préparez vos visites. L’accès est activé après vérification du paiement.')}</p>
+      <button className="primary-button" type="button" onClick={onSubscribe}>{t('Obtenir un badge')}</button>
     </section>
   </div>
   if (badgeActive === null) return <div className="prospect-page">
-    <header className="page-heading prospect-heading"><div><p className="eyebrow">{t('VOTRE PORTEFEUILLE COMMERCIAL')}</p><h1>{t('Contacts prospects')}</h1></div></header>
+    <header className="page-heading prospect-heading"><div><p className="eyebrow">{t('PROSPECTION')}</p><h1>{t('Contacts prospects')}</h1></div></header>
     <div className="prospect-error" role="alert">{error || t('Impossible de vérifier le statut de votre badge.')}</div>
     <button className="outline-button" type="button" onClick={() => window.location.reload()}>{t('Réessayer')}</button>
   </div>
@@ -206,14 +214,14 @@ export default function ProspectsPage({ onSubscribe }: { onSubscribe: () => void
 
   return <div className="prospect-agent-page prospect-page">
     <header className="page-heading prospect-heading">
-      <div><p className="eyebrow">{t('VOTRE PORTEFEUILLE COMMERCIAL')}</p><h1>{t('Contacts prospects')}</h1><p className="intro">{t('Retrouvez les entreprises à contacter et préparez votre prochaine prise de contact.')}</p></div>
+      <div><p className="eyebrow">{t('PROSPECTION')}</p><h1>{t('Contacts prospects')}</h1><p className="intro">{t('Consultez les entreprises à contacter et leurs coordonnées.')}</p></div>
       <div className="prospect-heading-badge"><UserRound size={17} /> {t('Contacts partagés par l’administration')}</div>
     </header>
 
     <section className="prospect-summary agent-prospect-summary" aria-label={t('Résumé de vos prospects')}>
       <article><span>{t('Contacts disponibles')}</span><strong>{prospects.length}</strong><small>{t('Réservés aux badges actifs')}</small></article>
       <article><span>{t('Adresses cartographiées')}</span><strong>{mappedCount}</strong><small>{t('Repères GPS renseignés')}</small></article>
-      <article><span>{t('À votre disposition')}</span><strong><Compass size={23} /></strong><small>{t('Coordonnées pour faciliter vos visites')}</small></article>
+      <article><span>{t('Pour vos visites')}</span><strong><Compass size={23} /></strong><small>{t('Coordonnées et itinéraires')}</small></article>
     </section>
 
     {error && <div className="prospect-error" role="alert">{error}</div>}
@@ -245,14 +253,20 @@ export default function ProspectsPage({ onSubscribe }: { onSubscribe: () => void
           </div>
 
           <section className="prospect-map-section">
-            <div className="prospect-map-heading"><div><span className="section-kicker">{t('LOCALISATION')}</span><h3>{t('Emplacement du prospect')}</h3></div>{selectedProspect.latitude !== null && selectedProspect.longitude !== null && <span className="prospect-coordinate-chip"><MapPin size={13} /> {selectedProspect.latitude.toFixed(5)}, {selectedProspect.longitude.toFixed(5)}</span>}</div>
+            <div className="prospect-map-heading">
+              <div><span className="section-kicker">{t('LOCALISATION')}</span><h3>{t('Emplacement du prospect')}</h3></div>
+              <div className="prospect-map-heading-actions">
+                {selectedProspect.latitude !== null && selectedProspect.longitude !== null && <span className="prospect-coordinate-chip"><MapPin size={13} /> {selectedProspect.latitude.toFixed(5)}, {selectedProspect.longitude.toFixed(5)}</span>}
+                {selectedMapUrl && <button type="button" className="prospect-map-expand" aria-label={t('Afficher en plein écran')} onClick={() => setMapFullscreen(true)}><Maximize2 size={16} /><span>{t('Afficher en plein écran')}</span></button>}
+              </div>
+            </div>
             {selectedProspect.latitude !== null && selectedProspect.longitude !== null
               ? <>
                 {googleMapsApiKey
                   ? <div className="prospect-map">
                     <iframe
                       title={routeOrigin ? `${t('Itinéraire Google Maps vers')} ${selectedProspect.companyName}` : `${t('Carte Google Maps de')} ${selectedProspect.companyName}`}
-                      src={googleMapUrl(selectedProspect, routeOrigin?.coordinates, language)}
+                      src={selectedMapUrl ?? googleMapUrl(selectedProspect, routeOrigin?.coordinates, language)}
                       loading="lazy"
                       referrerPolicy="strict-origin-when-cross-origin"
                       allowFullScreen
@@ -277,5 +291,23 @@ export default function ProspectsPage({ onSubscribe }: { onSubscribe: () => void
           </section>
         </article>}
       </section>}
+    {selectedProspect && selectedMapUrl && <Modal
+      open={mapFullscreen}
+      title={routeOrigin ? `${t('Itinéraire Google Maps vers')} ${selectedProspect.companyName}` : `${t('Carte Google Maps de')} ${selectedProspect.companyName}`}
+      onClose={() => setMapFullscreen(false)}
+      className="prospect-map-fullscreen-modal"
+    >
+      <div className="prospect-map-fullscreen">
+        <iframe
+          title={routeOrigin ? `${t('Itinéraire Google Maps vers')} ${selectedProspect.companyName}` : `${t('Carte Google Maps de')} ${selectedProspect.companyName}`}
+          src={selectedMapUrl}
+          loading="lazy"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allowFullScreen
+        />
+        {routeTracking && <span className="prospect-route-label"><span className="prospect-live-dot" /> {t('Itinéraire actualisé en direct')}</span>}
+        {!routeTracking && routeOrigin && <span className="prospect-route-label"><CarFront size={14} /> {t('Dernière position connue')}</span>}
+      </div>
+    </Modal>}
   </div>
 }
