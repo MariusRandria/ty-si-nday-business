@@ -139,7 +139,7 @@ export default function AdminReportsPage() {
         <div>
           <p className="eyebrow">CONTRÔLE QUALITÉ</p>
           <h1>Rapports à traiter</h1>
-          <p className="intro">Ouvrez chaque rapport pour vérifier l’intégralité des informations émises par l’agent.</p>
+          <p className="intro">Ouvrez un rapport pour vérifier les informations envoyées par l’agent.</p>
         </div>
         <button className="outline-button">↓ Exporter les rapports</button>
       </section>

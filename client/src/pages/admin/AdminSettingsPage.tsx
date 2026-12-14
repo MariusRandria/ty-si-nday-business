@@ -55,7 +55,7 @@ export default function AdminSettingsPage() {
 	const saleAmount = Number(settings.find((setting) => setting.key === 'report_sale_amount')?.value ?? 100000)
 
 	return <div className="admin-settings-page">
-		<section className="page-heading admin-settings-heading"><div><p className="eyebrow">CONFIGURATION PLATEFORME</p><h1>Paramètres</h1><p className="intro">Configurez les rémunérations par type de collaboration, les retraits et le contrôle qualité.</p></div><button className="primary-button" onClick={save} disabled={saving}>{saving ? 'Enregistrement...' : 'Enregistrer les changements'}</button></section>
+		<section className="page-heading admin-settings-heading"><div><p className="eyebrow">PARAMÈTRES</p><h1>Paramètres</h1><p className="intro">Modifiez les commissions, les retraits et les contrôles qualité.</p></div><button className="primary-button" onClick={save} disabled={saving}>{saving ? 'Enregistrement...' : 'Enregistrer les changements'}</button></section>
 		{saved && <div className="success-banner" role="status">Paramètres enregistrés dans la base de données.</div>}
 		{error && <div className="settings-error" role="alert">{error}</div>}
 		<div className="admin-settings-grid">

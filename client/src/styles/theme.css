@@ -23,9 +23,9 @@
   --color-info-soft: #eef3ff;
 
   /* Typography */
-  --font-display: 'Archivo', sans-serif;
-  --font-body: 'Poppins', sans-serif;
-  --font-script: 'Allura', cursive;
+  --font-display: 'Manrope', sans-serif;
+  --font-body: 'Manrope', sans-serif;
+  --font-script: 'Manrope', sans-serif;
   --text-body: clamp(1rem, 0.96rem + 0.18vw, 1.0625rem);
   --text-h1: clamp(2.5rem, 2rem + 2.5vw, 4rem);
   --text-h2: clamp(1.5rem, 1.35rem + 0.5vw, 1.875rem);
@@ -68,8 +68,8 @@
 }
 
 @theme {
-  --font-display: 'Archivo', sans-serif;
-  --font-body: 'Poppins', sans-serif;
+  --font-display: 'Manrope', sans-serif;
+  --font-body: 'Manrope', sans-serif;
   --color-brand-pink: #c86be8;
   --color-brand-violet: #9b6ff0;
   --color-brand-blue: #4f72ff;

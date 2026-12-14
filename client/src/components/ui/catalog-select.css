@@ -1,0 +1,165 @@
+.catalog-select {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+.catalog-select.is-open {
+  z-index: 40;
+}
+
+.catalog-select-control {
+  display: flex;
+  min-height: 46px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border, var(--line));
+  border-radius: 11px;
+  background: var(--color-bg, var(--surface));
+  color: var(--color-text-dark, var(--ink));
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+
+.catalog-select-control > svg {
+  flex: 0 0 16px;
+  color: var(--color-primary-violet);
+}
+
+.catalog-select-toggle {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-muted, var(--muted));
+  cursor: pointer;
+}
+
+.catalog-select-toggle:hover {
+  background: color-mix(in srgb, var(--color-primary-violet) 9%, var(--color-bg, var(--surface)));
+  color: var(--color-primary-violet);
+}
+
+.catalog-select-toggle > svg {
+  transition: transform .16s ease;
+}
+
+.catalog-select-toggle.is-open > svg {
+  transform: rotate(180deg);
+}
+
+.app-shell .catalog-select-control > .catalog-select-toggle {
+  background: transparent;
+  color: var(--color-text-muted, var(--muted));
+  box-shadow: none;
+}
+
+.catalog-select-control > .catalog-select-toggle:hover {
+  background: color-mix(in srgb, var(--color-primary-violet) 9%, var(--color-bg, var(--surface)));
+  color: var(--color-primary-violet);
+}
+
+.catalog-select-control > .catalog-select-toggle > svg {
+  color: var(--color-text-muted, var(--muted));
+}
+
+.app-shell .catalog-select-control > input {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+  font: inherit;
+  font-size: 12px;
+}
+
+.catalog-select-control > input::placeholder {
+  color: var(--color-text-muted, var(--muted));
+  opacity: .85;
+}
+
+.catalog-select:focus-within .catalog-select-control {
+  border-color: var(--color-primary-violet);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary-violet) 14%, transparent);
+}
+
+.catalog-select-menu {
+  position: absolute;
+  z-index: 90;
+  top: calc(100% + 6px);
+  left: 0;
+  display: grid;
+  width: 100%;
+  max-height: min(250px, 38vh);
+  gap: 2px;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--color-border, var(--line));
+  border-radius: 12px;
+  background: var(--color-bg, var(--surface));
+  box-shadow: 0 14px 34px rgba(20, 24, 55, .18);
+  overscroll-behavior: contain;
+}
+
+.catalog-select-menu.open-upward {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.catalog-select-option {
+  display: flex;
+  width: 100%;
+  min-height: 38px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-dark, var(--ink));
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .14s ease, color .14s ease;
+}
+
+.catalog-select-option:hover,
+.catalog-select-option.is-active {
+  background: color-mix(in srgb, var(--color-primary-violet) 9%, var(--color-bg, var(--surface)));
+  color: var(--color-primary-violet);
+}
+
+.catalog-select-option.is-selected {
+  color: var(--color-primary-violet);
+  font-weight: 750;
+}
+
+.catalog-select-option > svg {
+  flex: 0 0 15px;
+}
+
+.catalog-select-empty {
+  margin: 0;
+  padding: 12px 10px;
+  color: var(--color-text-muted, var(--muted));
+  font-size: 11px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .catalog-select-control,
+  .catalog-select-option,
+  .catalog-select-toggle > svg {
+    transition: none;
+  }
+}

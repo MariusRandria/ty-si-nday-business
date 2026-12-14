@@ -86,10 +86,20 @@
 .prospect-info-card a:hover { text-decoration: underline; }
 .prospect-map-section { padding-top: 4px; }
 .prospect-map-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 11px; }
+.prospect-map-heading-actions { display: flex; min-width: 0; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .prospect-map-heading h3 { margin: 0; color: var(--ink); font: 750 15px/1.35 'Manrope',sans-serif; }
 .prospect-coordinate-chip { display: inline-flex; align-items: center; gap: 5px; padding: 6px 9px; border: 1px solid rgba(114,83,187,.13); border-radius: 999px; color: #684ba8; background: rgba(114,83,187,.06); font-size: 10px; font-weight: 700; white-space: nowrap; }
+.prospect-map-expand { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; gap: 7px; padding: 0 11px; border: 1px solid var(--line); border-radius: 10px; color: #684ba8; background: var(--surface); font: inherit; font-size: 10px; font-weight: 750; cursor: pointer; transition: background .16s ease, border-color .16s ease; }
+.prospect-map-expand:hover { border-color: rgba(114,83,187,.32); background: rgba(114,83,187,.07); }
+.prospect-map-expand:focus-visible { outline: 3px solid rgba(126,91,196,.35); outline-offset: 2px; }
 .prospect-map { position: relative; overflow: hidden; height: 310px; border: 1px solid var(--line); border-radius: 15px; background: #e8edf0; }
 .prospect-map iframe { display: block; width: 100%; height: 100%; border: 0; }
+.ui-modal.prospect-map-fullscreen-modal { position: fixed; inset: 0; display: flex; width: 100vw; height: 100vh; height: 100dvh; max-height: none; flex-direction: column; overflow: hidden; border-radius: 0; }
+.prospect-map-fullscreen-modal .ui-modal-header { min-height: 58px; flex: 0 0 auto; padding: 10px 16px; }
+.prospect-map-fullscreen-modal .ui-modal-header h2 { overflow: hidden; margin: 0; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.prospect-map-fullscreen-modal .ui-modal-body { min-height: 0; flex: 1; padding: 0; overflow: hidden; }
+.prospect-map-fullscreen { position: relative; width: 100%; height: 100%; background: #e8edf0; }
+.prospect-map-fullscreen iframe { display: block; width: 100%; height: 100%; border: 0; }
 .prospect-route-label { position: absolute; top: 12px; left: 12px; display: inline-flex; align-items: center; gap: 7px; padding: 9px 12px; border: 1px solid rgba(255,255,255,.8); border-radius: 11px; color: #334155; background: rgba(255,255,255,.96); box-shadow: 0 3px 12px rgba(24,36,55,.15); font-size: 10px; font-weight: 750; }
 .prospect-live-dot { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; background: #1fa879; box-shadow: 0 0 0 3px rgba(31,168,121,.15); }
 .prospect-live-indicator { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 7px; padding: 7px 9px; border: 1px solid rgba(255,255,255,.2); border-radius: 999px; color: #fff; background: rgba(255,255,255,.12); font-size: 9px; font-weight: 800; letter-spacing: .04em; }
@@ -113,6 +123,7 @@
 .theme-dark .prospect-heading-badge,.theme-dark .prospect-count,.theme-dark .prospect-icon,.theme-dark .prospect-card-mark,.theme-dark .prospect-detail-icon,.theme-dark .prospect-info-icon { color: #c4a8ff; background: rgba(173,139,241,.13); }
 .theme-dark .prospect-form,.theme-dark .prospect-admin-list,.theme-dark .prospect-directory,.theme-dark .prospect-detail,.theme-dark .prospect-summary article { box-shadow: 0 10px 28px rgba(0,0,0,.12); }
 .theme-dark .prospect-map-missing { border-color: rgba(173,139,241,.3); color: #c4a8ff; background: rgba(173,139,241,.06); }
+.theme-dark .prospect-map-expand { color: #c4a8ff; background: var(--surface); }
 .theme-dark .prospect-route-button { border-color: rgba(255,255,255,.22); background: linear-gradient(115deg, #57427f 0%, #7054a7 56%, #8163b9 100%); }
 @media (max-width: 1000px) {
   .prospect-admin-layout { grid-template-columns: minmax(270px, .9fr) minmax(0, 1.1fr); }

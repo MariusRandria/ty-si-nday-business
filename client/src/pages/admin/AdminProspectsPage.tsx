@@ -141,7 +141,7 @@ export default function AdminProspectsPage() {
 
   return <div className="prospect-admin-page prospect-page">
     <header className="page-heading prospect-heading">
-      <div><p className="eyebrow">DÉVELOPPEMENT COMMERCIAL</p><h1>Contacts prospects</h1><p className="intro">Centralisez les pistes commerciales et partagez-les avec les agents abonnés.</p></div>
+      <div><p className="eyebrow">PROSPECTS</p><h1>Contacts prospects</h1><p className="intro">Ajoutez des contacts et partagez-les avec les agents abonnés.</p></div>
       <div className="prospect-heading-badge"><UserRound size={17} /> Réservé aux badges actifs</div>
     </header>
 
@@ -174,7 +174,7 @@ export default function AdminProspectsPage() {
       <section className="panel prospect-admin-list">
         <div className="prospect-list-heading"><div><span className="section-kicker">BASE COMMERCIALE</span><h2>Prospects enregistrés</h2></div><span className="prospect-count">{prospects.length}</span></div>
         <label className="prospect-search"><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher une entreprise, un contact…" /></label>
-        {loading ? <LoadingState label="Chargement des prospects…" /> : visibleProspects.length === 0
+        {loading ? <LoadingState label="Chargement des prospects…" variant="cards" /> : visibleProspects.length === 0
           ? <div className="prospect-empty"><span><Building2 size={24} /></span><strong>{prospects.length ? 'Aucun résultat' : 'Aucun prospect pour le moment'}</strong><p>{prospects.length ? 'Essayez un autre terme de recherche.' : 'Ajoutez un premier contact pour le partager avec les agents.'}</p></div>
           : <div className="prospect-admin-cards">{visibleProspects.map((prospect) => <article className="prospect-admin-card" key={prospect.id}>
             <span className="prospect-card-mark"><Building2 size={18} /></span>

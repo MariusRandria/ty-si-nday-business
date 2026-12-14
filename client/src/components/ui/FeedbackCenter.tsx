@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Check, Info, X } from 'lucide-react'
+import { AlertTriangle, Check, Info, LogOut, X } from 'lucide-react'
 import { Button } from './Button'
 import { Modal } from './Modal'
 import { cancelPendingConfirmations, settleConfirmation, type ConfirmationOptions } from '../../utils/confirmation'
@@ -15,6 +15,7 @@ export function FeedbackCenter() {
   const [confirmationQueue, setConfirmationQueue] = useState<Confirmation[]>([])
   const toastId = useRef(0)
   const activeConfirmation = confirmationQueue[0]
+  const isLogoutConfirmation = activeConfirmation?.className === 'logout-confirm-dialog'
 
   useEffect(() => {
     const handleToast = (event: Event) => {
@@ -61,9 +62,11 @@ export function FeedbackCenter() {
       footer={<Button onClick={() => setError(null)}>Compris</Button>}>
       <div className="feedback-error-content"><span><AlertTriangle size={22} /></span><p role="alert">{error}</p></div>
     </Modal>
-    <Modal open={error === null && activeConfirmation !== undefined} title={activeConfirmation?.title ?? 'Confirmer l’action'} onClose={() => finishConfirmation(false)}
+    <Modal open={error === null && activeConfirmation !== undefined} title={activeConfirmation?.title ?? 'Confirmer l’action'} onClose={() => finishConfirmation(false)} className={activeConfirmation?.className}
       footer={<><Button variant="secondary" onClick={() => finishConfirmation(false)}>{activeConfirmation?.cancelLabel ?? 'Annuler'}</Button><Button variant={activeConfirmation?.destructive ? 'danger' : 'primary'} onClick={() => finishConfirmation(true)}>{activeConfirmation?.confirmLabel ?? 'Confirmer'}</Button></>}>
-      <p className="feedback-confirm-message">{activeConfirmation?.message}</p>
+      {isLogoutConfirmation
+        ? <div className="logout-confirm-content"><span><LogOut size={19} aria-hidden="true" /></span><p>{activeConfirmation?.message}</p></div>
+        : <p className="feedback-confirm-message">{activeConfirmation?.message}</p>}
     </Modal>
   </>
 }
